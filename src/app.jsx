@@ -5,6 +5,11 @@ import { Login, RequireAccess, SignOut, StateCard, useAccount, useAuth } from '.
 import { Dashboard, playerName, seasonName } from './dashboard'
 import { canAccess, routes } from './league'
 import { useTheme } from './theme'
+import { Schedule } from './schedule'
+import { Standings } from './standings'
+import { Statistics } from './statistics'
+
+const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics }
 
 const icons = {
   home: House, schedule: CalendarDays, standings: Trophy, statistics: BarChart3, team: Users,
@@ -52,23 +57,23 @@ function Profile({ account, user }) {
   </>
 }
 
-function Placeholder({ route, season }) {
+function Placeholder({ route }) {
   const Icon = icons[route.icon]
-  const browse = ['/schedule', '/standings', '/statistics'].includes(route.path)
-  const [selected, setSelected] = useState('')
-  const selectedSeason = season.seasons.find(item => String(item.season_id) === selected) ?? season.browsing
   return <>
     <div className="page-heading"><h1>{route.label}</h1></div>
     <section className="card panel placeholder">
       <span className="feature-icon"><Icon size={24} /></span>
       <div><h2>Planned for a later phase</h2><p>{route.description}</p></div>
-      {browse && season.seasons.length > 0 && <label className="season-select">Browsing season
-        <select value={selectedSeason?.season_id ?? ''} onChange={event => setSelected(event.target.value)}>
-          {season.seasons.map(item => <option key={item.season_id} value={item.season_id}>{seasonName(item)}</option>)}
-        </select>
-      </label>}
     </section>
   </>
+}
+
+function RoutePage({ route, account, user }) {
+  const Report = reportPages[route.path]
+  if (Report) return <Report account={account} />
+  if (route.path === '/') return <Dashboard account={account} />
+  if (route.path === '/profile') return <Profile account={account} user={user} />
+  return <Placeholder route={route} />
 }
 
 function Layout({ account, session, theme }) {
@@ -103,9 +108,7 @@ function Layout({ account, session, theme }) {
         <Routes>
           {routes.map(route => <Route key={route.path} path={route.path} element={
             <RequireAccess session={session} account={account} route={route}>
-              {route.path === '/' ? <Dashboard account={account} /> :
-                route.path === '/profile' ? <Profile account={account} user={session.user} /> :
-                  <Placeholder key={route.path} route={route} season={account.season} />}
+              <RoutePage key={route.path} route={route} account={account} user={session.user} />
             </RequireAccess>
           } />)}
           <Route path="*" element={<Navigate to="/" replace />} />

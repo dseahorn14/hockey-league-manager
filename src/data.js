@@ -1,14 +1,32 @@
 import { createClient } from '@supabase/supabase-js'
 import { chooseSeason, interpretAccount } from './league'
+import { gameIncludesTeam, matchPosition, scheduleFields } from './reports'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const supabase = url && key ? createClient(url, key) : null
 
-async function read(query) {
-  const { data, error, count } = await query
-  if (error) throw new Error(error.message)
+export async function read(query) {
+  const { data, error, count, status } = await query
+  if (error) throw new Error(error.message || 'Database request failed (HTTP ' + status + ').')
   return data ?? count
+}
+
+export async function readPages(makeQuery) {
+  const rows = []
+  const size = 250
+  for (let offset = 0; ; ) {
+    const { data, error, count, status } = await makeQuery().range(offset, offset + size - 1)
+    if (error) throw new Error(error.message || 'Database request failed (HTTP ' + status + ').')
+    const batch = data ?? []
+    rows.push(...batch)
+    if (count != null && rows.length >= count) return rows
+    if (!batch.length) {
+      if (count != null && rows.length < count) throw new Error('The report changed while loading. Please try again.')
+      return rows
+    }
+    offset += batch.length
+  }
 }
 
 export async function loadAccount(userId) {
@@ -73,28 +91,64 @@ async function teamOverview(account, games) {
   return { upcoming: upcoming.length, next, opponent: opponent?.team, rink, attendance, standing }
 }
 
-async function commissionerOverview(seasonId, gameIds, upcoming) {
-  const [teams, requests, registrations] = await Promise.all([
+const previewSize = 5
+
+function upcomingDetails(ids) {
+  if (!ids.length) return Promise.resolve([])
+  return read(supabase.from('game_details').select(scheduleFields).in('game_id', ids).order('start_time').order('game_id'))
+}
+
+async function commissionerOverview(seasonId, gameIds, upcomingGames) {
+  const [teams, requests, registrations, nextGames] = await Promise.all([
     read(count('team_season').eq('season_id', seasonId).eq('active', true)),
     gameIds.length ? read(count('substitute_request').eq('status', 'Pending').in('game_id', gameIds)) : 0,
     read(count('free_agent_registration').eq('season_id', seasonId).eq('approval_status', 'Pending')),
+    upcomingDetails(upcomingGames.slice(0, previewSize).map(game => game.game_id))
+      .catch(error => ({ error: error.message })),
   ])
-  return { teams, upcoming, requests, registrations }
+  return { teams, upcoming: upcomingGames.length, requests, registrations, nextGames }
 }
 
-async function freeAgentOverview(playerId, games) {
+function buildSubstitutePreview(requests, gameMap) {
+  return requests.map(request => ({ ...request, game: gameMap.get(request.game_id) }))
+    .sort((a, b) => Date.parse(a.game.start_time) - Date.parse(b.game.start_time) || a.request_id - b.request_id)
+    .slice(0, previewSize)
+}
+
+async function freeAgentOverview(account, games) {
   if (!games.length) return { openings: [], assignments: [] }
-  const ids = games.map(game => game.game_id)
-  const fields = 'request_id,game_id,position_needed,approved_at'
-  const [openings, assignments] = await Promise.all([
-    read(supabase.from('substitute_request').select(fields).in('game_id', ids).eq('status', 'Open')),
-    read(supabase.from('substitute_request').select(fields).in('game_id', ids)
-      .eq('status', 'Filled').eq('substitute_player_id', playerId)),
+  const gameMap = new Map(games.map(game => [game.game_id, game]))
+  const ids = [...gameMap.keys()]
+  const fields = 'request_id,game_id,position_needed,absent_player_id'
+  const query = status => supabase.from('substitute_request').select(fields, { count: 'exact' })
+    .in('game_id', ids).eq('status', status).order('request_id')
+  const [openRequests, filledRequests] = await Promise.all([
+    account.player?.position ? readPages(() => query('Open')) : [],
+    readPages(() => query('Filled').eq('substitute_player_id', account.playerId)),
   ])
-  const attachGames = requests => requests.map(request => ({
-    ...request, game: games.find(game => game.game_id === request.game_id),
-  })).sort((a, b) => a.game.start_time.localeCompare(b.game.start_time))
-  return { openings: attachGames(openings), assignments: attachGames(assignments) }
+  const openings = buildSubstitutePreview(matchPosition(openRequests, account.player?.position), gameMap)
+  const assignments = buildSubstitutePreview(filledRequests, gameMap)
+  const previews = [...openings, ...assignments]
+  if (!previews.length) return { openings, assignments }
+
+  const absentIds = [...new Set(previews.map(request => request.absent_player_id).filter(id => id != null))]
+  const teamIds = [...new Set(previews.flatMap(({ game }) => [game.home_team_season_id, game.away_team_season_id]))]
+  const [details, membership] = await Promise.all([
+    upcomingDetails([...new Set(previews.map(request => request.game_id))]).then(data => ({ data }), error => ({ error: error.message })),
+    absentIds.length ? read(supabase.from('team_membership').select('player_id,team_season_id')
+      .in('player_id', absentIds).in('team_season_id', teamIds).eq('active', true))
+      .then(data => ({ data }), error => ({ error: error.message })) : {},
+  ])
+  const detailMap = new Map(details.data?.map(game => [game.game_id, game]))
+  for (const request of previews) {
+    request.game = detailMap.get(request.game_id) ?? request.game
+    const matchingTeams = new Set((membership.data ?? []).filter(row => row.player_id === request.absent_player_id &&
+      gameIncludesTeam(request.game, row.team_season_id)).map(row => row.team_season_id))
+    if (matchingTeams.size === 1) {
+      request.teamSide = matchingTeams.has(request.game.home_team_season_id) ? 'home' : 'away'
+    }
+  }
+  return { openings, assignments, detailError: details.error, membershipError: membership.error }
 }
 
 export async function loadDashboard(account) {
@@ -104,12 +158,12 @@ export async function loadDashboard(account) {
   const freeAgent = account.roles.includes('Free agent')
   if (!account.team && !commissioner && !freeAgent) return {}
   const games = await read(supabase.from('game').select(gameFields).eq('season_id', season.season_id)
-    .eq('status', 'Scheduled').gte('start_time', new Date().toISOString()).order('start_time'))
+    .eq('status', 'Scheduled').gte('start_time', new Date().toISOString()).order('start_time').order('game_id'))
   const [team, management, substitutes] = await Promise.all([
     account.team ? teamOverview(account, games) : null,
     commissioner ? read(supabase.from('game').select('game_id').eq('season_id', season.season_id))
-      .then(rows => commissionerOverview(season.season_id, rows.map(row => row.game_id), games.length)) : null,
-    freeAgent ? freeAgentOverview(account.playerId, games) : null,
+      .then(rows => commissionerOverview(season.season_id, rows.map(row => row.game_id), games)) : null,
+    freeAgent ? freeAgentOverview(account, games) : null,
   ])
   return { team, management, substitutes }
 }

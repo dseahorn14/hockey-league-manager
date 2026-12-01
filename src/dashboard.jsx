@@ -51,21 +51,40 @@ function TeamOverview({ account, data }) {
   </section>
 }
 
-function Substitutes({ data, registration }) {
+function PreviewGame({ game, request }) {
+  const opponentSide = request?.teamSide === 'home' ? 'away' : 'home'
+  const team = request?.teamSide ? game[request.teamSide + '_team_name'] : game.home_team_name
+  const opponent = request?.teamSide ? game[opponentSide + '_team_name'] : game.away_team_name
+  return <li className="preview-game">
+    <div>
+      <strong>{team ?? 'Team unavailable'} <span>vs</span> {opponent ?? 'Opponent unavailable'}</strong>
+      {request && <span>{request.position_needed ?? 'Position unavailable'}{request.teamSide && team ? ' needed by ' + team : ''}</span>}
+    </div>
+    <div><span>{gameTime(game.start_time)}</span><span>{game.rink_name ?? 'Rink unavailable'}</span></div>
+  </li>
+}
+
+function Substitutes({ data, registration, position }) {
+  const lists = [
+    ['Open requests for my position', data.openings, position
+      ? 'No upcoming open requests for your registered position are visible.'
+      : 'A registered position is needed to match open requests.'],
+    ['My confirmed assignments', data.assignments, 'You have no upcoming confirmed assignments.'],
+  ]
   return <section className="section">
     <h2>Free agent activity</h2>
     <p>Registration <span className="pill">{registration.approval_status}</span></p>
-    <div className="columns">
-      {[['Open substitute requests', data.openings], ['Confirmed assignments', data.assignments]].map(([title, items]) =>
-        <article className="card panel" key={title}>
-          <h3>{title}</h3>
-          {items.length ? <ul className="records">{items.map(item => <li key={item.request_id}>
-            <strong>{item.position_needed ?? 'Position unavailable'}</strong>
-            <span>{gameTime(item.game.start_time)}</span>
-          </li>)}</ul> : <p>No upcoming records are visible.</p>}
-        </article>)}
+    <div className="columns substitute-columns">
+      {lists.map(([title, items, empty]) => <article className="card panel" key={title}>
+        <h3>{title}</h3>
+        {items.length ? <ul className="records preview-list">{items.map(item =>
+          <PreviewGame key={item.request_id} game={item.game} request={item} />)}</ul> : <p>{empty}</p>}
+      </article>)}
     </div>
-    <QuickLinks items={[[ '/substitutes', 'Substitute Hub' ], [ '/schedule', 'Schedule' ]]} />
+    {data.openings.length > 0 && <p className="report-footnote">Open requests match your position. Scheduling and other eligibility rules still apply.</p>}
+    {data.detailError && <p className="error" role="alert">Game details unavailable: {data.detailError}</p>}
+    {data.membershipError && <p className="error" role="alert">Requesting team unavailable: {data.membershipError}</p>}
+    <QuickLinks items={[[ '/substitutes', 'View All in Substitute Hub' ]]} />
   </section>
 }
 
@@ -78,7 +97,13 @@ function Management({ data }) {
       <Metric label="Pending substitute requests" value={data.requests} icon={ClipboardList} />
       <Metric label="Pending free agent applications" value={data.registrations} icon={ClipboardList} />
     </div>
-    <QuickLinks items={[[ '/commissioner', 'Commissioner Dashboard' ], [ '/schedule', 'Schedule' ]]} />
+    <article className="card panel">
+      <h3>Next league games</h3>
+      {data.nextGames?.error ? <p className="error" role="alert">{data.nextGames.error}</p>
+        : data.nextGames?.length ? <ul className="records preview-list">{data.nextGames.map(game => <PreviewGame key={game.game_id} game={game} />)}</ul>
+          : <p>{data.upcoming ? 'No upcoming game details are visible.' : 'No upcoming league games.'}</p>}
+      <QuickLinks items={[[ '/commissioner', 'Commissioner Dashboard' ], [ '/schedule', 'Schedule' ]]} />
+    </article>
   </section>
 }
 
@@ -93,10 +118,11 @@ export function Dashboard({ account, loader = loadDashboard }) {
     )
     return () => { current = false }
   }, [account, loader, attempt])
+  const commissioner = account.roles.includes('Commissioner')
   return <>
     <div className="page-heading">
       <p className="eyebrow">League dashboard</p>
-      <h1>{playerName(account.player) ? 'Welcome, ' + playerName(account.player) : 'Home'}</h1>
+      <h1>{commissioner ? 'Commissioner Dashboard' : playerName(account.player) ? 'Welcome, ' + playerName(account.player) : 'Home'}</h1>
       <p>{account.team?.team?.team_name && account.team.team.team_name + ' · '}
         {account.season.active ? seasonName(account.season.active) : 'No active season'}
       </p>
@@ -111,13 +137,13 @@ export function Dashboard({ account, loader = loadDashboard }) {
     </StateCard>}
     {state.data && <>
       {state.data.team && <TeamOverview account={account} data={state.data.team} />}
-      {state.data.substitutes && <Substitutes data={state.data.substitutes} registration={account.registration} />}
+      {state.data.substitutes && <Substitutes data={state.data.substitutes} registration={account.registration} position={account.player?.position} />}
       {state.data.management && <Management data={state.data.management} />}
       {!account.season.active && <StateCard title="Between seasons">
         <p>{account.season.browsing ? 'Latest browsing season is ' + seasonName(account.season.browsing) + '.' : 'No league seasons are visible.'}</p>
         <QuickLinks items={[[ '/schedule', 'Schedule' ], [ '/profile', 'My Profile' ]]} />
       </StateCard>}
-      {account.season.active && !state.data.team && !state.data.substitutes && <StateCard title="Player activity">
+      {account.season.active && !(commissioner && account.playerId == null) && !state.data.team && !state.data.substitutes && <StateCard title="Player activity">
         <p>{account.playerId == null ? 'Your account has no linked player profile.' : 'You have no active roster assignment or approved free agent registration.'}</p>
         {account.registration && <p>Free agent registration <span className="pill">{account.registration.approval_status}</span></p>}
         <QuickLinks items={[[ '/schedule', 'Schedule' ], [ '/profile', 'My Profile' ]]} />
