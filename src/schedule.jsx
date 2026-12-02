@@ -6,6 +6,9 @@ import { scheduleGroups, scoreResult } from './reports'
 import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
 
 import { TeamBoxScore } from './box-score'
+import { Attendance } from './attendance'
+import { canEditAttendance } from './player-rules'
+import { usePlayerActions } from './player-actions'
 
 const gameDate = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'full', timeZone: 'UTC',
@@ -29,12 +32,13 @@ function filterOptions(entries) {
     .map(([id, name]) => [String(id), name ?? 'Name unavailable'])
 }
 
-function GameDetails({ game }) {
+function GameDetails({ game, account, roster }) {
   const load = useCallback(() => loadGameParticipation(game.game_id), [game.game_id])
   const result = useReport(load, game.status === 'Completed')
   return <div className="game-panel">
     <p>{gameTime(game.start_time)} · {game.rink_name ?? 'Rink unavailable'}</p>
     {game.rink_address && <p>{game.rink_address}</p>}
+    {account && <Attendance account={account} game={game} roster={roster} />}
     {game.status === 'Completed' && <ReportState result={result} subject="game statistics">
       {result.data && <>
         <TeamBoxScore title={game.home_team_name ?? 'Home team'}
@@ -46,9 +50,11 @@ function GameDetails({ game }) {
   </div>
 }
 
-export function GameCard({ game, expanded, onToggle }) {
+export function GameCard({ game, expanded, onToggle, account, roster }) {
   const id = useId()
   const result = scoreResult(game)
+  const { now } = usePlayerActions()
+  const attendance = canEditAttendance(account, game, now ?? Date.now())
   return <article className="card schedule-game">
     <div className="game-card-main">
       <div className="game-meta">
@@ -69,14 +75,14 @@ export function GameCard({ game, expanded, onToggle }) {
         {game.status === 'Completed' && !result && <span>Final score unavailable</span>}
       </div>
       <button className="secondary game-detail-toggle" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
-        onClick={onToggle}>Details <ChevronDown size={16} /></button>
+        onClick={onToggle}>{attendance ? 'Details & attendance' : 'Details'} <ChevronDown size={16} /></button>
     </div>
-    {expanded && <div id={id}><GameDetails game={game} /></div>}
+    {expanded && <div id={id}><GameDetails game={game} account={account} roster={roster} /></div>}
   </article>
 }
 
 function SeasonSchedule({ account, seasonId, isCurrent }) {
-  const defaults = { status: isCurrent ? 'Upcoming' : 'Completed', team: '', rink: '', type: '', mine: false }
+  const defaults = { status: isCurrent ? 'Upcoming' : 'Completed', dateOrder: 'oldest', team: '', rink: '', type: '', mine: false }
   const [filters, setFilters] = useState(defaults)
   const [expanded, setExpanded] = useState(null)
   const load = useCallback(() => loadSchedule(seasonId, account), [seasonId, account])
@@ -97,6 +103,8 @@ function SeasonSchedule({ account, seasonId, isCurrent }) {
     <div className="card report-filters">
       <Filter label="Status" value={filters.status} onChange={value => update('status', value)}
         options={scheduleStatuses.map(status => [status, status])} />
+      <Filter label="Date order" value={filters.dateOrder} onChange={value => update('dateOrder', value)}
+        options={[[ 'oldest', 'Oldest first' ], [ 'newest', 'Newest first' ]]} />
       <Filter label="Team" value={filters.team} onChange={value => update('team', value)}
         options={[[ '', 'All teams' ], ...teamOptions]} />
       <Filter label="Rink" value={filters.rink} onChange={value => update('rink', value)}
@@ -110,7 +118,7 @@ function SeasonSchedule({ account, seasonId, isCurrent }) {
     <p className="report-footnote" aria-live="polite">Showing {shown} of {games.length} games.</p>
     {groups.length ? groups.map(([date, rows]) => <section className="schedule-date" key={date}>
       <h2>{gameDate.format(new Date(date + 'T00:00:00Z'))}</h2>
-      {rows.map(game => <GameCard key={game.game_id} game={game} expanded={expanded === game.game_id}
+      {rows.map(game => <GameCard key={game.game_id} game={game} account={account} expanded={expanded === game.game_id}
         onToggle={() => setExpanded(expanded === game.game_id ? null : game.game_id)} />)}
     </section>) : <div className="card panel"><p>{games.length ? 'No games match these filters.' : 'No games are visible for this season.'}</p></div>}
   </ReportState>

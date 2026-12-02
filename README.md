@@ -38,7 +38,7 @@ The app reads the signed-in user's `user_account` mapping. Commissioner privileg
 - Rostered player and captain dashboard with the next game, opponent, rink, personal attendance, and standing when available.
 - Free agent dashboard with position-matched openings and confirmed personal assignments, with up to five records per preview.
 - Commissioner dashboard with active teams, upcoming games, pending requests and registrations, and the next five league games.
-- Read-only profile.
+- Profile with current free agent registration status.
 - Season schedule with team, rink, game-type, and status filters, final scores, and authorized player box scores.
 - Official regular-season standings with season summaries and team highlights.
 - Searchable, sortable, paginated skater and goalie statistics by season or career, and season team statistics that include postseason games.
@@ -50,9 +50,27 @@ Historical Schedule, Standings, and team highlighting match team-season IDs from
 
 Schedule opens to upcoming games for the current season and completed games for past seasons. Filtered counts show how many of the visible season games are displayed. Completed games show separate skater and goalie box scores, with goalie offense included once in team totals. Standings display signed goal differentials. Individual-season player reports show visible active teams, former rosters when applicable, or approved free agent status. Career reports span multiple seasons. Team statistics explain their abbreviations and rank by the selected sort order. Duplicate substitute previews display individual request numbers.
 
+## Phase 3 player operations
+
+- Schedule starts with the season’s usual status filter and shows dates oldest first. Use **Date order** to reverse the list.
+- My Team shows the active roster, captain, regular-season standing, and team games. Available historical memberships can be browsed by season.
+- Use **Manage attendance** on Home or **Details & attendance** on My Team and Schedule to change your own response before a current team game starts. Active roster summaries distinguish **In**, **Out**, and **No Response**, and show confirmed substitutes visible to your account. The database manages requests triggered by attendance.
+- Substitute Hub shows available openings, your confirmed assignments, and your team’s visible requests. Opening filters include position, Mountain Time date, requesting team, and rink. Claim and cancellation require confirmation. Opening cards show free agent priority based on the recorded approval time.
+- Unrostered linked players can apply for the active season from Substitute Hub. Review your application there, on My Profile, or on Home when applicable. A rejected application remains closed.
+
+### Manual verification
+
+Use provisioned test accounts and league-approved test fixtures. The automated tests mock Supabase and perform zero live writes.
+
+1. As a rostered player, browse a historical team season, then return to the current season. Check roster counts, captain and player labels, and the standings. Confirm that completed and historical games have no attendance controls.
+2. On an authorized upcoming test game, change your own response. Verify that Home, Schedule, and My Team show the updated response and that the roster summary distinguishes No Response. For an Out test more than 24 hours before start, verify the resulting request status. Use an authorized game within 24 hours to check the different confirmation message.
+3. As an approved free agent, check position filtering and the priority deadline. With a test opening that is approved and eligible, claim it, confirm it moves to **My confirmed assignments**, and check cancellation messaging against the 24-hour cutoff.
+4. As an unrostered linked player with an eligible season and no application, submit once and verify Pending status across Substitute Hub, My Profile, and Home. Verify a rejected application offers no reapplication.
+5. Check that the captain can see team request statuses, the commissioner still sees the existing dashboard, and an unlinked account cannot open player routes.
+
 ## Security architecture
 
-The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phases 1 and 2 use read-only league queries. Game details show player participation while keeping attendance totals out of the league reporting pages.
+The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.
 
 ## Tests and build
 
@@ -62,7 +80,7 @@ npm run build
 npm run preview
 ```
 
-Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, database pagination, historical membership queries, box scores, season affiliations, and duplicate substitute requests. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
+Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, database pagination, historical membership queries, box scores, season affiliations, duplicate substitute requests, and Phase 3 mutations, permissions, and refresh behavior. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
 
 ## GitHub Pages
 
@@ -73,10 +91,10 @@ Vitest covers roles, route protection, navigation, unlinked accounts, season sel
 
 ## Known limitations and later phases
 
-Report rows and game details depend on the records visible to the signed-in user's database policies. Historical team filters depend on visible roster memberships. The home page shows position-matched substitute openings, with eligibility evaluated by the database when claiming becomes available. When calling the reporting views, the app checks percentage scale against accompanying totals and renders unavailable statistics as dashes.
+Report rows and game details depend on the records visible to the signed-in user's database policies. Historical team filters depend on visible roster memberships. The database validates all claims. When RLS hides roster information needed to identify the requesting side, the Hub shows the visible matchup and marks the requesting side unavailable. When calling the reporting views, the app checks percentage scale against accompanying totals and renders unavailable statistics as dashes.
 
-Phase 3 is planned to add My Team, attendance responses, substitute claiming and cancellation, and free agent registration. Operational captain and commissioner forms remain later work.
+Captain approval, score and player statistics entry, and commissioner operations are planned for Phase 4.
 
 ## AI Development Process
 
-OpenAI Codex helped translate the Phase 1 and 2 requirements into separate data, session, route, and presentation modules. The implementation was developed iteratively around the database contract, with automated checks for authorization and UI states and a production build to check the GitHub Pages configuration.
+OpenAI Codex helped translate the Phase 1–3 requirements into separate data, session, route, and presentation modules. The implementation was developed iteratively around the database contract, with automated checks for authorization and UI states and a production build to check the GitHub Pages configuration.

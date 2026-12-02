@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom'
 import { loadDashboard } from './data'
 import { StateCard } from './auth'
 import { gameTime } from './league'
+import { Attendance } from './attendance'
+import { RegistrationSummary } from './registration'
+import { usePlayerActions } from './player-actions'
+import { canEditAttendance } from './player-rules'
 
 export const playerName = player => player ? [player.first_name, player.last_name].filter(Boolean).join(' ') : null
 export const seasonName = season => season ? [season.name, season.year].join(' ') : null
@@ -18,6 +22,16 @@ function Metric({ label, value, icon: Icon }) {
 function QuickLinks({ items }) {
   return <div className="quick-links">{items.map(([path, label]) =>
     <Link key={path} to={path}>{label}<ArrowUpRight size={16} /></Link>)}</div>
+}
+
+function AttendanceDetails({ account, game }) {
+  const [open, setOpen] = useState(false)
+  const { now } = usePlayerActions()
+  if (!canEditAttendance(account, game, now ?? Date.now())) return null
+  return <details className="report-legend" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Manage attendance and view team responses</summary>
+    {open && <Attendance account={account} game={game} />}
+  </details>
 }
 
 function TeamOverview({ account, data }) {
@@ -42,8 +56,9 @@ function TeamOverview({ account, data }) {
         <div className="game-details">
           <span><CalendarDays size={17} />{gameTime(next.start_time)}</span>
           <span><MapPin size={17} />{rink?.name ?? 'Rink unavailable'}</span>
-          <span><ClipboardList size={17} />Attendance <b>{attendance?.response ?? 'Unavailable'}</b></span>
+          <span><ClipboardList size={17} />Attendance <b>{attendance?.response ?? 'No Response'}</b></span>
         </div>
+        <AttendanceDetails account={account} game={next} />
       </> : <p>No upcoming scheduled games for your team.</p>}
       <QuickLinks items={[[ '/my-team', 'My Team' ], [ '/schedule', 'Schedule' ], [ '/standings', 'Standings' ],
         ...(account.roles.includes('Captain') ? [['/captain', 'Captain Dashboard']] : [])]} />
@@ -112,6 +127,7 @@ function Management({ data }) {
 export function Dashboard({ account, loader = loadDashboard }) {
   const [state, setState] = useState({ pending: true })
   const [attempt, setAttempt] = useState(0)
+  const { revision } = usePlayerActions()
   useEffect(() => {
     let current = true
     loader(account).then(
@@ -119,7 +135,7 @@ export function Dashboard({ account, loader = loadDashboard }) {
       error => { if (current) setState({ error: error.message }) },
     )
     return () => { current = false }
-  }, [account, loader, attempt])
+  }, [account, loader, attempt, revision])
   const commissioner = account.roles.includes('Commissioner')
   return <>
     <div className="page-heading">
@@ -147,7 +163,7 @@ export function Dashboard({ account, loader = loadDashboard }) {
       </StateCard>}
       {account.season.active && !(commissioner && account.playerId == null) && !state.data.team && !state.data.substitutes && <StateCard title="Player activity">
         <p>{account.playerId == null ? 'Your account has no linked player profile.' : 'You have no active roster assignment or approved free agent registration.'}</p>
-        {account.registration && <p>Free agent registration <span className="pill">{account.registration.approval_status}</span></p>}
+        {account.playerId != null && <RegistrationSummary account={account} />}
         <QuickLinks items={[[ '/schedule', 'Schedule' ], [ '/profile', 'My Profile' ]]} />
       </StateCard>}
     </>}

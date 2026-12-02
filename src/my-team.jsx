@@ -1,0 +1,95 @@
+import { useCallback, useState } from 'react'
+import { playerName, seasonName } from './dashboard'
+import { loadMyTeam, loadMyTeams } from './player-data'
+import { isUpcoming } from './player-rules'
+import { usePlayerActions } from './player-actions'
+import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
+import { formatNumber } from './reports'
+import { GameCard } from './schedule'
+
+function Roster({ roster, captainId, playerId }) {
+  const groups = [['Skaters', 'Skater', 15], ['Goalies', 'Goalie', 1], ['Position unavailable', null, null]]
+  return <section className="card panel">
+    <h2>Active roster <span className="pill">{roster.length}</span></h2>
+    {groups.map(([title, position, maximum]) => {
+      const members = roster.filter(row => position == null
+        ? !['Skater', 'Goalie'].includes(row.player?.position)
+        : row.player?.position === position)
+        .sort((a, b) => (playerName(a.player) ?? '').localeCompare(playerName(b.player) ?? ''))
+      if (!position && !members.length) return null
+      return <div key={title}>
+        <h3>{title} <small>{members.length}{maximum && ' / ' + maximum}</small></h3>
+        {members.length ? <ul className="plain-list roster-list">{members.map(row =>
+          <li key={row.player_id}>
+            <strong>{playerName(row.player) || 'Player name unavailable'}</strong>
+            {row.player_id === captainId && <span className="pill">Captain</span>}
+            {row.player_id === playerId && <span className="pill">You</span>}
+          </li>)}</ul> : <p>No players visible.</p>}
+      </div>
+    })}
+  </section>
+}
+
+function TeamDetails({ team, season, account }) {
+  const { now } = usePlayerActions()
+  const load = useCallback(() => loadMyTeam(team, season.season_id), [team, season.season_id])
+  const result = useReport(load)
+  const [expanded, setExpanded] = useState(null)
+  if (!result.data) return <ReportState result={result} subject="team details" />
+  const { roster, standing, games, captain } = result.data
+  const upcoming = games.filter(game => isUpcoming(game, now ?? Date.now()))
+  const recent = games.filter(game => game.status === 'Completed').reverse().slice(0, 5)
+  function gameCard(game) {
+    return <GameCard key={game.game_id} game={game} account={account} roster={roster} expanded={expanded === game.game_id}
+      onToggle={() => setExpanded(current => current === game.game_id ? null : game.game_id)} />
+  }
+  return <>
+    <section className="card panel">
+      <h2><TeamLabel name={team.team?.team_name} color={team.team?.team_color} /></h2>
+      <p>{seasonName(season)} · Captain {playerName(captain) || 'unavailable'}</p>
+      <div className="standing-metrics">
+        {[['Regular-season rank', standing?.standing_rank], ['Wins', standing?.wins], ['Losses', standing?.losses],
+          ['Ties', standing?.ties], ['Points', standing?.points]].map(([label, value]) =>
+          <div key={label}><span>{label}</span><strong>{formatNumber(value)}</strong></div>)}
+      </div>
+    </section>
+    <Roster roster={roster} playerId={account.playerId} captainId={team.captain_id} />
+    <section className="section">
+      <h2>Upcoming team games</h2>
+      {upcoming.length ? upcoming.map(gameCard) : <p>No upcoming team games.</p>}
+    </section>
+    <section className="section">
+      <h2>Recent completed games</h2>
+      {recent.length ? recent.map(gameCard) : <p>No completed team games are visible.</p>}
+    </section>
+  </>
+}
+
+function TeamsForSeason({ account, season }) {
+  const load = useCallback(() => loadMyTeams(account, season.season_id), [account, season.season_id])
+  const result = useReport(load)
+  const [selected, setSelected] = useState('')
+  const team = result.data?.find(row => String(row.team_season_id) === selected) ?? result.data?.[0]
+  return <ReportState result={result} subject="your teams">
+    {result.data?.length > 1 && <label className="report-field">Team
+      <select value={team.team_season_id} onChange={event => setSelected(event.target.value)}>
+        {result.data.map(row => <option key={row.team_season_id} value={row.team_season_id}>
+          {row.team?.team_name ?? 'Team unavailable'}
+        </option>)}
+      </select>
+    </label>}
+    {team ? <TeamDetails key={team.team_season_id} team={team} season={season} account={account} />
+      : <div className="card panel"><p>No team memberships are visible for this season.</p></div>}
+  </ReportState>
+}
+
+export function MyTeam({ account }) {
+  const choice = useSeasonChoice(account.season)
+  return <>
+    <div className="page-heading report-heading">
+      <div><h1>My Team</h1><p>Roster, standings, and games by season.</p></div>
+      <SeasonSelect season={account.season} choice={choice} />
+    </div>
+    {choice.value && <TeamsForSeason key={choice.value.season_id} account={account} season={choice.value} />}
+  </>
+}

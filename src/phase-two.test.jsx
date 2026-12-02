@@ -53,9 +53,9 @@ afterEach(() => {
 })
 
 describe('schedule', () => {
-  it('groups games using Denver dates, sorts completed games newest first, and combines filters', () => {
+  it('groups games using Denver dates, sorts completed games chronologically by default, and combines filters', () => {
     const completed = scheduleGroups(seasonGames, { status: 'Completed', rink: '2', team: '1', mine: true }, [1])
-    expect(completed.map(([date, games]) => [date, games[0].game_id])).toEqual([['2026-11-17', 2], ['2026-11-10', 1]])
+    expect(completed.map(([date, games]) => [date, games[0].game_id])).toEqual([['2026-11-10', 1], ['2026-11-17', 2]])
     expect(scheduleGroups(seasonGames, { status: 'Upcoming', type: 'Regular' }, [], Date.parse('2026-11-15'))).toEqual([])
     expect(scheduleGroups(seasonGames, { status: 'All', mine: true }, [3]).flatMap(([, games]) => games.map(game => game.game_id))).toEqual([4, 3])
     expect(scheduleGroups(seasonGames, { status: 'Canceled', rink: '4' }, [])).toEqual([])

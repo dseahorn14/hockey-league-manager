@@ -8,8 +8,12 @@ import { useTheme } from './theme'
 import { Schedule } from './schedule'
 import { Standings } from './standings'
 import { Statistics } from './statistics'
+import { MyTeam } from './my-team'
+import { SubstituteHub } from './substitute-hub'
+import { ActionNotice, PlayerActions } from './player-actions'
+import { RegistrationSummary } from './registration'
 
-const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics }
+const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics, '/my-team': MyTeam, '/substitutes': SubstituteHub }
 
 const icons = {
   home: House, schedule: CalendarDays, standings: Trophy, statistics: BarChart3, team: Users,
@@ -47,13 +51,13 @@ function Profile({ account, user }) {
     ['Registered position', account.player?.position],
     ['Current team', account.team?.team?.team_name],
     ['Current roles', account.roles.join(', ')],
-    ['Free agent registration', account.registration?.approval_status],
   ]
   return <>
     <div className="page-heading"><h1>My Profile</h1><p>Your league account and current season details.</p></div>
     <section className="card panel"><h2>Account details</h2><dl className="profile">
       {values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
     </dl></section>
+    {account.playerId != null && <div className="card panel"><h2>Free agent registration</h2><RegistrationSummary account={account} /></div>}
   </>
 }
 
@@ -105,6 +109,7 @@ function Layout({ account, session, theme }) {
         <ThemeButton {...theme} /><SignOut compact />
       </header>
       <main className="main-content">
+        <ActionNotice />
         <Routes>
           {routes.map(route => <Route key={route.path} path={route.path} element={
             <RequireAccess session={session} account={account} route={route}>
@@ -143,5 +148,5 @@ export function App() {
   if (!result.account?.linked) return <GuestLayout theme={theme}>
     <RequireAccess session={auth.session} account={result.account} />
   </GuestLayout>
-  return <Layout key={userId} account={result.account} session={auth.session} theme={theme} />
+  return <PlayerActions key={userId}><Layout account={result.account} session={auth.session} theme={theme} /></PlayerActions>
 }

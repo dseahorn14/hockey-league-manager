@@ -11,7 +11,7 @@ function loadSeasonTeams(seasonId) {
     .eq('season_id', seasonId).order('team_season_id'))
 }
 
-async function getTeamMemberships(seasonId, account, seasonTeams) {
+export async function getTeamMemberships(seasonId, account, seasonTeams) {
   if (account.playerId == null) return []
   if (seasonId === account.season.active?.season_id) return account.team ? [account.team.team_season_id] : []
 

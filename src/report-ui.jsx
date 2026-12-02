@@ -2,20 +2,20 @@ import { useEffect, useState } from 'react'
 import { StateCard } from './auth'
 import { seasonName } from './dashboard'
 
-export function useReport(load, enabled = true) {
+export function useReport(load, enabled = true, revision = 0) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!enabled) return
     let current = true
     Promise.resolve().then(load).then(
-      data => { if (current) setResult({ load, attempt, data }) },
-      error => { if (current) setResult({ load, attempt, error: error.message }) },
+      data => { if (current) setResult({ load, attempt, revision, data }) },
+      error => { if (current) setResult({ load, attempt, revision, error: error.message }) },
     )
     return () => { current = false }
-  }, [load, enabled, attempt])
+  }, [load, enabled, attempt, revision])
   if (!enabled) return {}
-  return result?.load === load && result.attempt === attempt
+  return result?.load === load && result.attempt === attempt && result.revision === revision
     ? { ...result, retry: () => setAttempt(value => value + 1) }
     : { pending: true }
 }

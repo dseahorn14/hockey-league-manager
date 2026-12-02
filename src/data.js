@@ -62,7 +62,7 @@ export async function loadAccount(userId) {
   return { ...interpretAccount(mapping, team, registration), player, playerId, season, team, registration }
 }
 
-const gameFields = 'game_id,season_id,rink_id,home_team_season_id,away_team_season_id,start_time'
+const gameFields = 'game_id,season_id,rink_id,home_team_season_id,away_team_season_id,start_time,status'
 const count = table => supabase.from(table).select('*', { count: 'exact', head: true })
 
 async function teamOverview(account, games) {

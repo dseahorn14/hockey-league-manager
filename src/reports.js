@@ -19,7 +19,7 @@ export function scheduleGroups(games, filters, myTeams, now = Date.now()) {
     if (filters.type && game.game_type !== filters.type) return false
     return !filters.mine || myTeams.some(id => gameIncludesTeam(game, id))
   })
-  const direction = filters.status === 'Completed' ? -1 : 1
+  const direction = filters.dateOrder === 'newest' ? -1 : 1
   filtered.sort((a, b) => direction * (Date.parse(a.start_time) - Date.parse(b.start_time)) || a.game_id - b.game_id)
   const groups = new Map()
   for (const game of filtered) {
