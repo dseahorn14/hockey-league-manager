@@ -51,14 +51,14 @@ function TeamOverview({ account, data }) {
   </section>
 }
 
-function PreviewGame({ game, request }) {
+function PreviewGame({ game, request, distinguish }) {
   const opponentSide = request?.teamSide === 'home' ? 'away' : 'home'
   const team = request?.teamSide ? game[request.teamSide + '_team_name'] : game.home_team_name
   const opponent = request?.teamSide ? game[opponentSide + '_team_name'] : game.away_team_name
   return <li className="preview-game">
     <div>
       <strong>{team ?? 'Team unavailable'} <span>vs</span> {opponent ?? 'Opponent unavailable'}</strong>
-      {request && <span>{request.position_needed ?? 'Position unavailable'}{request.teamSide && team ? ' needed by ' + team : ''}</span>}
+      {request && <span>{request.position_needed ?? 'Position unavailable'}{request.teamSide && team ? ' needed by ' + team : ''}{distinguish && ' · Request #' + request.request_id}</span>}
     </div>
     <div><span>{gameTime(game.start_time)}</span><span>{game.rink_name ?? 'Rink unavailable'}</span></div>
   </li>
@@ -78,7 +78,9 @@ function Substitutes({ data, registration, position }) {
       {lists.map(([title, items, empty]) => <article className="card panel" key={title}>
         <h3>{title}</h3>
         {items.length ? <ul className="records preview-list">{items.map(item =>
-          <PreviewGame key={item.request_id} game={item.game} request={item} />)}</ul> : <p>{empty}</p>}
+          <PreviewGame key={item.request_id} game={item.game} request={item}
+            distinguish={items.some(other => other !== item && other.game_id === item.game_id &&
+              other.position_needed === item.position_needed && other.teamSide === item.teamSide)} />)}</ul> : <p>{empty}</p>}
       </article>)}
     </div>
     {data.openings.length > 0 && <p className="report-footnote">Open requests match your position. Scheduling and other eligibility rules still apply.</p>}

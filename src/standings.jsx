@@ -28,7 +28,7 @@ export function Standings({ account }) {
         </div>
         {rows.length ? <>
           <TableRegion label="Regular-season standings">
-            <table className="report-table">
+            <table className="report-table standings-table">
               <thead><tr>{columns.map(([key, label, description]) =>
                 <th key={key} scope="col"><abbr title={description}>{label}</abbr></th>)}</tr></thead>
               <tbody>{rows.map(row => {
@@ -36,7 +36,7 @@ export function Standings({ account }) {
                 return <tr key={row.team_season_id} className={mine ? 'highlight-row' : undefined}>
                   {columns.map(([key]) => key === 'team_name'
                     ? <th key={key} scope="row"><TeamLabel name={row.team_name} color={row.team_color} />{mine && <span className="row-note">My Team</span>}</th>
-                    : <td key={key} className={key === 'points' ? 'strong-cell' : undefined}>{formatNumber(row[key])}</td>)}
+                    : <td key={key} className={key === 'points' ? 'strong-cell' : undefined}>{key === 'goal_differential' && row[key] > 0 ? '+' : ''}{formatNumber(row[key])}</td>)}
                 </tr>
               })}</tbody>
             </table>

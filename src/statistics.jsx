@@ -24,11 +24,11 @@ const definitions = {
   teams: {
     name: 'Teams', rankBy: 'win_percentage', secondary: ['games_played'], leaders: [],
     fields: [
-      ['games_played', 'GP', 'Games played'], ['regular_games', 'Regular games'], ['postseason_games', 'Postseason games'],
+      ['games_played', 'GP', 'Games played'], ['regular_games', 'Reg', 'Regular-season games'], ['postseason_games', 'Post', 'Postseason games'],
       ['win_percentage', 'Win %', 'Win percentage', '%'], ['goals_per_game', 'GF/GP', 'Goals for per game', 2],
       ['goals_against_per_game', 'GA/GP', 'Goals against per game', 2], ['penalty_minutes', 'PIM', 'Penalty minutes'],
-      ['save_percentage', 'Save %', 'Save percentage', '%'], ['substitute_appearances', 'Sub appearances', 'Substitute appearances'],
-      ['postseason_result', 'Postseason result', 'Postseason result', 'text'],
+      ['save_percentage', 'Save %', 'Save percentage', '%'], ['substitute_appearances', 'Subs', 'Substitute appearances'],
+      ['postseason_result', 'Post result', 'Postseason result', 'text'],
     ],
   },
 }
@@ -60,9 +60,19 @@ function Leaders({ rows, definitions, secondary, scope, fields }) {
   </section>
 }
 
+function Affiliation({ value }) {
+  if (value?.isFreeAgent) return <abbr title="Approved free agent">FA</abbr>
+  if (!value?.teams.length) return '—'
+  return <div className="stat-affiliation">
+    {value.teams.map(team => <TeamLabel key={team.id} name={team.team_name} color={team.team_color} />)}
+    {value.former && <span className="row-note">Former roster</span>}
+  </div>
+}
+
 function StatisticsTable({ account, tab, mode, seasonId, scope, rows }) {
   const { name, fields, rankBy, secondary, leaders } = definitions[tab]
   const teams = tab === 'teams'
+  const showAffiliation = !teams && mode === 'season'
   const [sort, setSort] = useState({ key: rankBy, direction: 'desc' })
   const [search, setSearch] = useState('')
   const [minimum, setMinimum] = useState('')
@@ -100,7 +110,7 @@ function StatisticsTable({ account, tab, mode, seasonId, scope, rows }) {
     {matching.length ? <>
       <TableRegion label={scope + ' ' + name.toLowerCase() + ' statistics'}>
         <table className="report-table statistics-table">
-          <thead><tr><th scope="col">Rank</th>
+          <thead><tr><th scope="col">{teams ? <abbr title="Position in the selected sort order">Rank</abbr> : 'Rank'}</th>
             {columns.map(([key, label, description, format]) => {
               const sorted = sort.key === key
               const Icon = sorted ? sort.direction === 'asc' ? ArrowUp : ArrowDown : ArrowUpDown
@@ -111,9 +121,10 @@ function StatisticsTable({ account, tab, mode, seasonId, scope, rows }) {
                 </button>
               </th>
             })}
+            {showAffiliation && <th scope="col" className="affiliation-cell">Team</th>}
           </tr></thead>
           <tbody>{matching.slice(start, start + pageSize).map((row, index) => {
-            const mine = teams ? account.season.active?.season_id === seasonId && account.team?.team_season_id === row.team_season_id
+            const mine = teams ? row.isMyTeam ?? (account.season.active?.season_id === seasonId && account.team?.team_season_id === row.team_season_id)
               : account.playerId != null && row.player_id === account.playerId
             return <tr key={teams ? row.team_season_id : row.player_id} className={mine ? 'highlight-row' : undefined}>
               <td>{start + index + 1}</td>
@@ -122,6 +133,7 @@ function StatisticsTable({ account, tab, mode, seasonId, scope, rows }) {
               {fields.map(([key, , , format]) => <td key={key} className={key === rankBy ? 'strong-cell' : undefined}>
                 {displayValue(row, key, format)}
               </td>)}
+              {showAffiliation && <td className="affiliation-cell"><Affiliation value={row.affiliation} /></td>}
             </tr>
           })}</tbody>
         </table>
@@ -133,7 +145,12 @@ function StatisticsTable({ account, tab, mode, seasonId, scope, rows }) {
       </div>
     </> : <div className="card panel"><p>{rows.length ? 'No statistics match these filters.' : 'No statistics are visible for this scope.'}</p></div>}
     {tab === 'goalies' && <p className="report-footnote">A dash indicates an unavailable value. Save percentage is unavailable without shots faced.</p>}
-    {mode === 'season' && teams && <p className="report-footnote">Team statistics include regular-season and postseason games.</p>}
+    {teams && <>
+      <p className="report-footnote">Rank follows the selected sort order. Team statistics include regular-season and postseason games.</p>
+      <details className="card panel report-legend"><summary>Column definitions</summary>
+        <dl>{fields.map(([key, label, description]) => <div key={key}><dt>{label}</dt><dd>{description}</dd></div>)}</dl>
+      </details>
+    </>}
   </div>
 }
 
@@ -147,7 +164,9 @@ export function Statistics({ account }) {
   const seasonId = effectiveMode === 'season' ? choice.value?.season_id : undefined
   const enabled = effectiveMode === 'career' || seasonId != null
   const scope = effectiveMode === 'career' ? 'Career' : seasonName(choice.value)
-  const load = useCallback(() => loadStatistics(tab, effectiveMode, seasonId), [tab, effectiveMode, seasonId])
+  const load = useCallback(() => tab === 'teams'
+    ? loadStatistics(tab, effectiveMode, seasonId, account)
+    : loadStatistics(tab, effectiveMode, seasonId), [tab, effectiveMode, seasonId, account])
   const result = useReport(load, enabled)
 
   function tabKeysDown(event, key) {

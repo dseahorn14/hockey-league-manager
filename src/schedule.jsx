@@ -2,8 +2,10 @@ import { useCallback, useId, useState } from 'react'
 import { CalendarDays, ChevronDown, MapPin } from 'lucide-react'
 import { gameTime, zone } from './league'
 import { loadGameParticipation, loadSchedule } from './report-data'
-import { formatNumber, scheduleGroups, scoreResult } from './reports'
-import { ReportState, SeasonSelect, TableRegion, TeamLabel, useReport, useSeasonChoice } from './report-ui'
+import { scheduleGroups, scoreResult } from './reports'
+import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
+
+import { TeamBoxScore } from './box-score'
 
 const gameDate = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'full', timeZone: 'UTC',
@@ -27,24 +29,6 @@ function filterOptions(entries) {
     .map(([id, name]) => [String(id), name ?? 'Name unavailable'])
 }
 
-function ParticipationTable({ title, rows }) {
-  return <section className="section">
-    <h4>{title}</h4>
-    {rows.length ? <TableRegion label={title + ' player statistics'}>
-      <table className="report-table">
-        <thead><tr>{['Player', 'Position', 'G', 'A', 'PIM', 'Saves', 'Shots against'].map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-        <tbody>{rows.map(row => <tr key={row.player_id}>
-          <th scope="row">{row.player ? [row.player.first_name, row.player.last_name].filter(Boolean).join(' ') : 'Player name unavailable'}
-            {row.is_sub && <span className="row-note">Substitute</span>}</th>
-          <td>{row.position_played ?? row.player?.position ?? '—'}</td>
-          {[row.goals, row.assists, row.penalty_minutes, row.saves, row.shots_against].map((value, index) =>
-            <td key={index}>{formatNumber(value)}</td>)}
-        </tr>)}</tbody>
-      </table>
-    </TableRegion> : <p>No player statistics are visible for this team.</p>}
-  </section>
-}
-
 function GameDetails({ game }) {
   const load = useCallback(() => loadGameParticipation(game.game_id), [game.game_id])
   const result = useReport(load, game.status === 'Completed')
@@ -53,9 +37,9 @@ function GameDetails({ game }) {
     {game.rink_address && <p>{game.rink_address}</p>}
     {game.status === 'Completed' && <ReportState result={result} subject="game statistics">
       {result.data && <>
-        <ParticipationTable title={game.home_team_name ?? 'Home team'}
+        <TeamBoxScore title={game.home_team_name ?? 'Home team'}
           rows={result.data.filter(row => row.team_season_id === game.home_team_season_id)} />
-        <ParticipationTable title={game.away_team_name ?? 'Away team'}
+        <TeamBoxScore title={game.away_team_name ?? 'Away team'}
           rows={result.data.filter(row => row.team_season_id === game.away_team_season_id)} />
       </>}
     </ReportState>}
@@ -92,7 +76,7 @@ export function GameCard({ game, expanded, onToggle }) {
 }
 
 function SeasonSchedule({ account, seasonId, isCurrent }) {
-  const defaults = { status: isCurrent ? 'Upcoming' : 'All', team: '', rink: '', type: '', mine: false }
+  const defaults = { status: isCurrent ? 'Upcoming' : 'Completed', team: '', rink: '', type: '', mine: false }
   const [filters, setFilters] = useState(defaults)
   const [expanded, setExpanded] = useState(null)
   const load = useCallback(() => loadSchedule(seasonId, account), [seasonId, account])
@@ -108,6 +92,7 @@ function SeasonSchedule({ account, seasonId, isCurrent }) {
   ])
   const rinks = filterOptions(games.map(game => [game.rink_id, game.rink_name]))
   const groups = scheduleGroups(games, filters, myTeams)
+  const shown = groups.reduce((total, [, rows]) => total + rows.length, 0)
   return <ReportState result={result} subject="schedule">
     <div className="card report-filters">
       <Filter label="Status" value={filters.status} onChange={value => update('status', value)}
@@ -122,6 +107,7 @@ function SeasonSchedule({ account, seasonId, isCurrent }) {
         onChange={event => update('mine', event.target.checked)} />My Team</label>}
       <button className="secondary" onClick={() => { setFilters(defaults); setExpanded(null) }}>Reset filters</button>
     </div>
+    <p className="report-footnote" aria-live="polite">Showing {shown} of {games.length} games.</p>
     {groups.length ? groups.map(([date, rows]) => <section className="schedule-date" key={date}>
       <h2>{gameDate.format(new Date(date + 'T00:00:00Z'))}</h2>
       {rows.map(game => <GameCard key={game.game_id} game={game} expanded={expanded === game.game_id}

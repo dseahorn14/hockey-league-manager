@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './app'
+import { TeamBoxScore } from './box-score'
 import { loadAccount, readPages, supabase } from './data'
 import { Dashboard } from './dashboard'
 import { chooseSeason } from './league'
@@ -71,6 +72,7 @@ describe('schedule', () => {
     expect(season.value).toBe('8')
     expect(await screen.findByRole('checkbox', { name: 'My Team' })).toBeTruthy()
     expect(screen.getByText('South Rink', { selector: '.game-meta span' })).toBeTruthy()
+    expect(screen.getByText('Showing 1 of 4 games.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'Completed' } })
     expect(screen.getAllByText('North Rink', { selector: '.game-meta span' })).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
@@ -79,6 +81,10 @@ describe('schedule', () => {
     const team = await screen.findByLabelText('Team')
     expect(within(team).queryByRole('option', { name: 'Bears' })).toBeNull()
     expect(screen.queryByRole('checkbox', { name: 'My Team' })).toBeNull()
+    expect(screen.getByLabelText('Status').value).toBe('Completed')
+    expect(screen.getByText('Showing 0 of 1 games.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'All' } })
+    expect(screen.getByText('Showing 1 of 1 games.')).toBeTruthy()
     expect(loadSchedule).toHaveBeenLastCalledWith(3, account)
   })
 
@@ -116,14 +122,16 @@ describe('schedule', () => {
 describe('standings and statistics', () => {
   it('renders official ranks in order regardless of points and highlights the member team', async () => {
     loadStandings.mockResolvedValue({ games: 5, myTeams: [1], rows: [
-      { team_season_id: 1, team_name: 'Bears', standing_rank: 2, points: 8 },
-      { team_season_id: 2, team_name: 'Owls', standing_rank: 1, points: 6 },
+      { team_season_id: 1, team_name: 'Bears', standing_rank: 2, points: 8, goal_differential: 3 },
+      { team_season_id: 2, team_name: 'Owls', standing_rank: 1, points: 6, goal_differential: -3 },
     ] })
     render(<Standings account={account} />)
     const table = await screen.findByRole('table')
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map(row => within(row).getByRole('rowheader').textContent)).toEqual(['Owls', 'BearsMy Team'])
     expect(screen.getByText('Completed regular-season games')).toBeTruthy()
+    expect(within(table).getByText('+3')).toBeTruthy()
+    expect(within(table).getByText('-3')).toBeTruthy()
   })
 
   it('sorts points by goals then name, handles nulls last, and searches case-insensitively', () => {
@@ -218,5 +226,67 @@ describe('dashboard and access regression', () => {
     render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
     expect(loadStatistics).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('Phase 2.1 display regressions', () => {
+  it('separates skaters and goalies and counts goalie offense once in team totals', () => {
+    render(<TeamBoxScore title="Comets" rows={[
+      { player_id: 1, player: { first_name: 'Abby' }, goals: 0, assists: 2, penalty_minutes: 0 },
+      { player_id: 2, player: { first_name: 'Zoe' }, goals: 2, assists: 0, penalty_minutes: 2, is_sub: true },
+      { player_id: 3, player: { first_name: 'Pat', position: 'Skater' }, position_played: 'Goalie',
+        goals: 1, assists: 1, penalty_minutes: 0, shots_against: 10, saves: 8 },
+      { player_id: 4, player: { first_name: 'Kim', position: 'Goalie' }, shots_against: 0, saves: 0 },
+    ]} />)
+    const skaters = within(screen.getByRole('table', { name: 'Skaters' }))
+    expect(skaters.getAllByRole('rowheader').map(row => row.textContent)).toEqual(['ZoeSubstitute', 'Abby', 'Team totals'])
+    expect(within(skaters.getByText('Team totals').closest('tr')).getAllByRole('cell').map(cell => cell.textContent))
+      .toEqual(['3', '3', '6', '2'])
+    const goalies = within(screen.getByRole('table', { name: 'Goalies' }))
+    expect(goalies.getByText('1 G · 1 A · 0 PIM')).toBeTruthy()
+    expect(within(goalies.getByText('Kim').closest('tr')).getAllByRole('cell').at(-1).textContent).toBe('—')
+    expect(within(goalies.getByText('Goalie totals').closest('tr')).getAllByRole('cell').map(cell => cell.textContent))
+      .toEqual(['10', '8', '2', '80.0%'])
+  })
+
+  it('shows season affiliations and leaves Team out of career reports', async () => {
+    loadStatistics.mockResolvedValueOnce([
+      { ...skaters[0], affiliation: { teams: [{ id: 30, team_name: 'Comets' }], former: true } },
+      { ...skaters[1], affiliation: { teams: [], isFreeAgent: true } },
+    ]).mockResolvedValueOnce(skaters)
+    render(<Statistics account={account} />)
+    const seasonTable = within(await screen.findByRole('table'))
+    expect(seasonTable.getByRole('columnheader', { name: 'Team' })).toBeTruthy()
+    expect(seasonTable.getByText('Comets')).toBeTruthy()
+    expect(seasonTable.getByText('Former roster')).toBeTruthy()
+    expect(seasonTable.getByText('FA')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'career' } })
+    const careerTable = within(await screen.findByRole('table'))
+    expect(careerTable.queryByRole('columnheader', { name: 'Team' })).toBeNull()
+  })
+
+  it('explains the displayed team rank and abbreviated statistics', async () => {
+    loadStatistics.mockImplementation(async tab => tab === 'teams'
+      ? [{ team_season_id: 30, team_name: 'Comets', isMyTeam: true }] : [])
+    render(<Statistics account={account} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Teams' }))
+    const table = within(await screen.findByRole('table'))
+    expect(table.getByRole('button', { name: 'Substitute appearances sort' }).textContent).toBe('Subs')
+    expect(table.getByText('My Team')).toBeTruthy()
+    expect(screen.getByText(/Rank follows the selected sort order/)).toBeTruthy()
+    expect(screen.getByText('Column definitions')).toBeTruthy()
+  })
+
+  it('distinguishes separate substitute requests for the same team, position, and game', async () => {
+    const request = { game_id: 3, position_needed: 'Goalie', teamSide: 'home', game: seasonGames[2] }
+    const loader = vi.fn().mockResolvedValue({ substitutes: {
+      openings: [{ ...request, request_id: 41 }, { ...request, request_id: 42 }], assignments: [],
+    } })
+    const agent = { ...account, team: null, roles: ['Free agent'], player: { position: 'Goalie' },
+      registration: { approval_status: 'Approved' } }
+    render(<MemoryRouter><Dashboard account={agent} loader={loader} /></MemoryRouter>)
+    expect(await screen.findByText(/Request #41/)).toBeTruthy()
+    expect(screen.getByText(/Request #42/)).toBeTruthy()
   })
 })

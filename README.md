@@ -44,6 +44,12 @@ The app reads the signed-in user's `user_account` mapping. Commissioner privileg
 - Searchable, sortable, paginated skater and goalie statistics by season or career, and season team statistics that include postseason games.
 - Denver time for game display and season selection. When no season is active, the latest season remains available for browsing.
 
+## Phase 2.1
+
+Historical Schedule, Standings, and team highlighting match team-season IDs from separate team and roster reads. This avoids the Supabase relationship ambiguity caused by both the ordinary membership foreign key and the composite captain membership foreign key connecting the same tables.
+
+Schedule opens to upcoming games for the current season and completed games for past seasons. Filtered counts show how many of the visible season games are displayed. Completed games show separate skater and goalie box scores, with goalie offense included once in team totals. Standings display signed goal differentials. Individual-season player reports show visible active teams, former rosters when applicable, or approved free agent status. Career reports span multiple seasons. Team statistics explain their abbreviations and rank by the selected sort order. Duplicate substitute previews display individual request numbers.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phases 1 and 2 use read-only league queries. Game details show player participation while keeping attendance totals out of the league reporting pages.
@@ -56,7 +62,7 @@ npm run build
 npm run preview
 ```
 
-Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, and database pagination. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
+Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, database pagination, historical membership queries, box scores, season affiliations, and duplicate substitute requests. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
 
 ## GitHub Pages
 
