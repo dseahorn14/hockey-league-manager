@@ -1,0 +1,294 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { supabase } from './data'
+import { ActionNotice, PlayerActions } from './player-actions'
+import { AdminReports, demandTotals } from './admin-reports'
+import { GameEditor } from './game-management'
+import { RosterAdmin } from './roster-admin'
+import { SchedulingAdmin } from './scheduling-admin'
+import { TeamSeasonAdmin } from './team-season-admin'
+import { canManageGame, mountainTimestamp, postseasonPairings, schedulingError, scoreError } from './admin-rules'
+import { formatRegistrationDate } from './registration'
+import { loadAdminCatalog, loadAdminReportData, loadAdminRosterData, loadAdminSchedule, loadAdminSeasons,
+  loadGamesInWindow, loadPlayerHistory, loadStatEntry } from './admin-data'
+
+vi.mock('./data', async importOriginal => ({
+  ...await importOriginal(),
+  supabase: { rpc: vi.fn() },
+}))
+vi.mock('./admin-data', async importOriginal => ({
+  ...await importOriginal(),
+  loadAdminCatalog: vi.fn(), loadAdminReportData: vi.fn(), loadAdminRosterData: vi.fn(),
+  loadAdminSchedule: vi.fn(), loadAdminSeasons: vi.fn(), loadGamesInWindow: vi.fn(),
+  loadPlayerHistory: vi.fn(), loadStatEntry: vi.fn(),
+}))
+
+const season = { season_id: 4, name: 'Winter', year: 2099, start_date: '2025-01-01', end_date: '2099-02-01' }
+const admin = { linked: true, playerId: 10, roles: ['Commissioner'], season: { active: season, browsing: season, seasons: [season] } }
+const home = { team_season_id: 8, team_id: 3, season_id: 4, captain_id: 10, active: true,
+  team: { team_name: 'Comets', team_color: '#224499' } }
+const away = { ...home, team_season_id: 9, team_id: 4, captain_id: 31, team: { team_name: 'Owls' } }
+const captain = { ...admin, roles: ['Captain', 'Rostered player'], team: home }
+const game = { game_id: 6, season_id: 4, home_team_season_id: 8, away_team_season_id: 9,
+  home_team_name: 'Comets', away_team_name: 'Owls', rink_id: 3, rink_name: 'East Rink',
+  start_time: '2025-12-06T22:00:00Z', status: 'Completed', game_type: 'Regular', home_score: 2, away_score: 1 }
+const player = (id, first, position) => ({ player_id: id, first_name: first, last_name: 'Fixture', position })
+const dana = player(10, 'Dana', 'Skater')
+const cam = player(11, 'Cam', 'Skater')
+const rin = player(12, 'Rin', 'Goalie')
+const kai = player(13, 'Kai', 'Skater')
+const teams = [
+  { team_id: 3, team_name: 'Comets', team_color: '#224499' }, { team_id: 4, team_name: 'Owls', team_color: '#116644' },
+]
+const roster = { teams: [home, away], players: [dana, cam, rin, kai], applications: [], members: [
+  { team_season_id: 8, player_id: 10, active: true, joined_date: '2025-02-01' },
+  { team_season_id: 8, player_id: 11, active: true, joined_date: '2025-02-10' },
+  { team_season_id: 8, player_id: 12, active: false, joined_date: '2025-02-12' },
+] }
+const match = { game_id: 6, season_id: 4, start_time: game.start_time, home_score: 2, away_score: 1,
+  recorded_home_goals: 1, recorded_away_goals: 1, home_goal_difference: 1, away_goal_difference: 0, validation_status: 'Discrepancy' }
+
+function mount(node) {
+  return render(<MemoryRouter><PlayerActions><ActionNotice />{node}</PlayerActions></MemoryRouter>)
+}
+function change(label, value, scope = screen) {
+  fireEvent.change(scope.getByLabelText(label), { target: { value } })
+}
+function click(name, scope = screen) {
+  fireEvent.click(scope.getByRole('button', { name, exact: true }))
+}
+function expectRpc(name, args) {
+  return waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith(name, args))
+}
+
+beforeEach(() => {
+  supabase.rpc.mockImplementation(async rpc => ({ data: rpc === 'get_player_email' ? 'fixture@example.invalid' :
+    rpc === 'create_player' ? 74 : rpc === 'process_expired_requests' ? 3 : null }))
+  loadAdminSeasons.mockResolvedValue([season])
+  loadAdminRosterData.mockResolvedValue(roster)
+  loadAdminCatalog.mockResolvedValue({ seasons: [season], teams, registrations: [home] })
+  loadAdminSchedule.mockResolvedValue({ teams: [home, away], rinks: [{ rink_id: 3, name: 'East Rink' }],
+    games: [game, { ...game, game_id: 7, status: 'Scheduled', start_time: '2099-01-03T18:00:00Z' }], standings: [] })
+  loadGamesInWindow.mockResolvedValue([])
+  loadPlayerHistory.mockResolvedValue(true)
+  loadAdminReportData.mockResolvedValue({ validation: [match], games: [game], demand: [
+    { game_id: 6, game_time: '15:00:00', game_type: 'Regular', time_category: 'Afternoon', substitute_requests: 4, filled_requests: 2, skater_requests: 3, goalie_requests: 1, expired_requests: 1 },
+    { game_id: 8, game_time: '22:00:00', game_type: 'Postseason', time_category: 'Late Night', substitute_requests: 1, filled_requests: 1 },
+  ] })
+})
+afterEach(() => { cleanup(); vi.resetAllMocks() })
+
+describe('administrator and captain game rules', () => {
+  it('restricts captains to their games and their own team statistics', () => {
+    expect(canManageGame(captain, game)).toBe(true)
+    expect(canManageGame(captain, game, 8)).toBe(true)
+    expect(canManageGame(captain, game, 9)).toBe(false)
+    expect(canManageGame(captain, { ...game, season_id: 99 })).toBe(false)
+    expect(canManageGame(captain, { ...game, home_team_season_id: 31 })).toBe(false)
+    expect(canManageGame(admin, game, 9)).toBe(true)
+    expect(canManageGame({ ...admin, roles: ['Rostered player'] }, game)).toBe(false)
+  })
+
+  it('honors Mountain Time date boundaries, winter and summer offsets and invalid DST wall times', () => {
+    expect(mountainTimestamp('2026-12-05', '23:00')).toBe('2026-12-06T06:00:00.000Z')
+    expect(mountainTimestamp('2026-07-04', '10:30')).toBe('2026-07-04T16:30:00.000Z')
+    expect(mountainTimestamp('2026-03-08', '02:30')).toBeNull()
+    expect(formatRegistrationDate('2026-12-03')).toBe('Dec 3, 2026')
+    expect(formatRegistrationDate('2026-12-03T01:00:00Z')).toBe('Dec 2, 2026')
+  })
+
+  it('protects score entry and only suggests postseason pairings for final standings', () => {
+    expect(scoreError({ ...game, game_type: 'Postseason' }, '2', '2')).toMatch(/winner/)
+    expect(scoreError(game, '2', '2')).toBeNull()
+    expect(scoreError({ ...game, status: 'Canceled' }, '2', '1')).toMatch(/Only scheduled or completed/)
+    expect(scoreError({ ...game, start_time: '2099-01-01T01:00:00Z' }, '2', '1')).toMatch(/slot ends/)
+    const standings = Array.from({ length: 10 }, (_, i) => ({ standing_rank: i + 1, team_season_id: i + 20 }))
+    expect(postseasonPairings([game], standings).map(pair => pair.map(row => row.standing_rank)))
+      .toEqual([[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]])
+    expect(postseasonPairings([game, { ...game, status: 'Scheduled' }], standings)).toEqual([])
+    const draft = { date: '2099-01-03', time: '12:00', rink: '3', home: '8', away: '9', type: 'Regular' }
+    expect(schedulingError(draft, season, [home, away], [{ ...game, start_time: '2099-01-03T19:20:00Z' }])).toMatch(/overlaps/)
+    expect(schedulingError({ ...draft, type: 'Postseason' }, season, [home, away], [{ ...game, game_type: 'Postseason' }])).toMatch(/already/)
+  })
+})
+
+describe('commissioner player and roster operations', () => {
+  it('creates a player through the documented RPC and confirms first', async () => {
+    mount(<RosterAdmin account={admin} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New player' }))
+    change('First name', '  New ')
+    change('Last name', ' Fixture ')
+    change('Email address', 'fresh@example.invalid')
+    change('Player position', 'Goalie')
+    click('Review new player')
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    click('Create player')
+    await expectRpc('create_player', { p_first_name: 'New', p_last_name: 'Fixture', p_email: 'fresh@example.invalid', p_position: 'Goalie' })
+    expect(await screen.findByText('Player record created (ID 74).')).toBeTruthy()
+  })
+
+  it('retrieves authorized email and preserves position when editing players with recorded games', async () => {
+    mount(<RosterAdmin account={admin} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Dana Fixture' }))
+    await screen.findByRole('heading', { name: 'Edit player' })
+    expect(screen.getByLabelText('Email address').value).toBe('fixture@example.invalid')
+    expect(screen.getByLabelText('Player position').disabled).toBe(true)
+    change('First name', 'Dane')
+    click('Review player changes')
+    click('Save player')
+    await expectRpc('get_player_email', { p_player_id: 10 })
+    await expectRpc('update_player', { p_player_id: 10, p_first_name: 'Dane', p_last_name: 'Fixture',
+      p_email: 'fixture@example.invalid', p_position: 'Skater' })
+  })
+
+  it.each([
+    ['Deactivate', 'set_roster_member_status', { p_player_id: 11, p_active: false }],
+    ['Reactivate', 'set_roster_member_status', { p_player_id: 12, p_active: true }],
+    ['Assign captain', 'assign_team_captain', { p_player_id: 11 }],
+    ['Add roster member', 'add_roster_member', { p_player_id: 13, p_joined_date: '2026-12-03' }],
+  ])('confirms %s and calls the secured roster RPC', async (button, rpc, args) => {
+    mount(<RosterAdmin account={admin} />)
+    await screen.findByRole('heading', { name: 'Active roster' })
+    if (button === 'Assign captain') change('New captain', '11')
+    if (button === 'Add roster member') {
+      change('Eligible player', '13'); change('Joining date', '2026-12-03')
+    }
+    click(button)
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    click('Confirm')
+    await expectRpc(rpc, { p_team_season_id: 8, ...args })
+  })
+
+  it('keeps past rosters read-only', async () => {
+    loadAdminSeasons.mockResolvedValue([{ ...season, end_date: '2020-01-01' }])
+    mount(<RosterAdmin account={admin} />)
+    expect(await screen.findByText('This roster is read-only.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull()
+  })
+})
+
+describe('teams, seasons, and scheduling', () => {
+  it('creates and edits shared team identities', async () => {
+    mount(<TeamSeasonAdmin account={admin} />)
+    const edit = (await screen.findByRole('heading', { name: 'Edit team identity' })).closest('form')
+    const create = screen.getByRole('heading', { name: 'Create team' }).closest('form')
+    change('Team name', 'Foxes', within(create))
+    click('Create team', within(create))
+    await expectRpc('create_team', { p_team_name: 'Foxes', p_team_color: '#2563eb' })
+    await screen.findByText('Team created.')
+    const currentEdit = (await screen.findByRole('heading', { name: 'Edit team identity' })).closest('form')
+    expect(edit).toBeTruthy()
+    change('Team name', 'Bright Comets', within(currentEdit))
+    click('Save team identity', within(currentEdit))
+    await expectRpc('update_team', { p_team_id: 3, p_team_name: 'Bright Comets', p_team_color: '#224499' })
+  })
+
+  it('creates a season from explicit dates', async () => {
+    mount(<TeamSeasonAdmin account={admin} />)
+    await screen.findByRole('heading', { name: 'Create season' })
+    change('Season name', 'Fall')
+    change('Season year', '2098')
+    change('Start date', '2098-09-01')
+    change('End date', '2098-12-01')
+    change('League name', 'Fixture league')
+    click('Create season')
+    await expectRpc('create_season', { p_name: 'Fall', p_year: 2098, p_start_date: '2098-09-01',
+      p_end_date: '2098-12-01', p_league: 'Fixture league' })
+  })
+
+  it('registers a team and its eligible captain', async () => {
+    mount(<TeamSeasonAdmin account={admin} />)
+    await screen.findByLabelText('Browse teams')
+    change('Browse teams', '4')
+    await screen.findByLabelText('Eligible captain')
+    change('Eligible captain', '13')
+    click('Register team')
+    click('Confirm')
+    await expectRpc('register_team_season', { p_team_id: 4, p_season_id: 4, p_captain_id: 13 })
+  })
+
+  it('previews a game and submits Mountain Time as a UTC instant', async () => {
+    mount(<SchedulingAdmin account={admin} />)
+    await screen.findByLabelText('Game date')
+    change('Game date', '2099-01-10')
+    change('Mountain Time start', '23:00')
+    change('Home team', '8')
+    change('Away team', '9')
+    change('Rink', '3')
+    expect(await screen.findByText('No games are visible on that date.')).toBeTruthy()
+    click('Review game')
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    click('Schedule game')
+    await expectRpc('schedule_game', { p_season_id: 4, p_rink_id: 3, p_home_team_season_id: 8,
+      p_away_team_season_id: 9, p_start_time: '2099-01-11T06:00:00.000Z', p_game_type: 'Regular' })
+  })
+
+  it('confirms cancellation of an eligible scheduled game', async () => {
+    mount(<SchedulingAdmin account={admin} />)
+    await screen.findByLabelText('Manage an existing game')
+    change('Manage an existing game', '7')
+    click('Cancel game')
+    expect(screen.getByText(/affects its associated substitute requests/)).toBeTruthy()
+    click('Confirm')
+    await expectRpc('cancel_game', { p_game_id: 7 })
+  })
+})
+
+describe('score, statistics, and reports', () => {
+  it.each(['Scheduled', 'Completed'])('confirms score entry or correction for a %s game', async status => {
+    mount(<GameEditor account={captain} game={{ ...game, status }} />)
+    change('Home score', '3')
+    change('Away score', '3')
+    click('Review final score')
+    click('Save score')
+    await expectRpc('record_game_score', { p_game_id: 6, p_home_score: 3, p_away_score: 3 })
+  })
+
+  it('records participation individually, keeps failed inputs, and counts goals from a substitute goalie once', async () => {
+    loadStatEntry.mockResolvedValue({ people: [{ id: 10, player: dana, position: 'Skater' },
+      { id: 12, player: rin, position: 'Goalie', substitute: true }], recorded: [
+      { team_season_id: 9, player_id: 77, goals: 1 },
+    ] })
+    supabase.rpc.mockResolvedValueOnce({}).mockResolvedValueOnce({ error: { message: 'Player conflict' }, status: 400 })
+      .mockResolvedValueOnce({})
+    mount(<GameEditor account={captain} game={game} />)
+    expect(screen.queryByLabelText('Statistics team')).toBeNull()
+    const skater = (await screen.findByText('Dana Fixture', { selector: 'summary' })).closest('details')
+    const goalie = screen.getByText('Rin Fixture', { selector: 'summary' }).closest('details')
+    skater.open = true; goalie.open = true
+    change('Goals', '1', within(skater))
+    click('Record appearance and statistics', within(skater))
+    await expectRpc('record_player_statistics', { p_game_id: 6, p_team_season_id: 8, p_player_id: 10,
+      p_goals: 1, p_assists: 0, p_penalty_minutes: 0, p_saves: 0, p_shots_against: 0 })
+    change('Goals', '1', within(goalie))
+    change('Shots against', '15', within(goalie))
+    change('Saves', '14', within(goalie))
+    click('Record appearance and statistics', within(goalie))
+    expect((await screen.findByRole('alert')).textContent).toContain('Player conflict')
+    expect(within(goalie).getByLabelText('Saves').value).toBe('14')
+    click('Record appearance and statistics', within(goalie))
+    await expectRpc('record_player_statistics', { p_game_id: 6, p_team_season_id: 8, p_player_id: 12,
+      p_goals: 1, p_assists: 0, p_penalty_minutes: 0, p_saves: 14, p_shots_against: 15 })
+    await waitFor(() => expect(screen.getByText('Comets', { selector: 'strong' }).parentElement.textContent).toContain('Recorded 2 · Match'))
+  })
+
+  it('uses weighted fulfillment, filters official reports, and confirms manual expiration', async () => {
+    expect(demandTotals([{ substitute_requests: 1, filled_requests: 1 }, { substitute_requests: 9, filled_requests: 0 }]).fulfillment).toBe(10)
+    const openGame = vi.fn()
+    mount(<AdminReports account={admin} openGame={openGame} />)
+    expect(await screen.findByText('Discrepancy', { selector: 'td' })).toBeTruthy()
+    click('Manage game')
+    expect(openGame).toHaveBeenCalledWith(game)
+    change('Validation status', 'Valid')
+    expect(screen.getByText('No completed games match this filter.')).toBeTruthy()
+    change('Mountain Time category', 'Late Night')
+    expect(screen.getByLabelText('Requests at 10:00 PM')).toBeTruthy()
+    expect(screen.queryByLabelText('Requests at 3:00 PM')).toBeNull()
+    click('Process expired requests')
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    click('Confirm')
+    await expectRpc('process_expired_requests', {})
+    expect(await screen.findByText('Processed 3 expired requests.')).toBeTruthy()
+  })
+})

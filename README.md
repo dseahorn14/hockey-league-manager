@@ -108,7 +108,7 @@ Game management lists completed games with scores and flags games with missing s
 
 ## Phase 4.2 Commissioner Dashboard
 
-The Overview shows active teams, distinct active roster members on those teams, free-agent applications, upcoming games, and open substitute requests. Its review shortcuts open the corresponding queues for the overview season. Free agents and Substitute requests can also be browsed by season. Players and rosters, teams and seasons, scheduling, and reports are planned sections.
+The Overview shows active teams, distinct active roster members on those teams, free-agent applications, upcoming games, and open substitute requests. Its review shortcuts open the corresponding queues for the overview season. Free agents and Substitute requests can also be browsed by season. Phase 4.3 adds the player, roster, team, season, scheduling, and reporting sections.
 
 Reviewing a free-agent application uses `review_free_agent_registration(p_season_id, p_player_id, p_decision)`, with `Approved` and `Rejected` as decision values. Substitute approvals share the captain confirmation flow and call `authorize_substitute_request(p_request_id)`. After successful mutations, the queues refresh from Supabase. Substitute Hub groups filtered openings by Mountain Time date.
 
@@ -118,6 +118,38 @@ Reviewing a free-agent application uses `review_free_agent_registration(p_season
 2. In Fall 2026, verify Adam Morgan's existing application is visible as Pending. Use designated test applications for approval and rejection. Check confirmation, success and error messages, and movement into the correct collapsed status section.
 3. Check league-wide substitute requests from both sides of a fixture. With an authorized test request, confirm approval and verify it moves from Pending to Open. Review replacement names and collapsed history where visible.
 4. In Substitute Hub, choose filters that leave openings on several dates. Confirm group counts match the visible cards and dates with no matches disappear. Check both themes at desktop and phone widths.
+
+## Phase 4.3 league administration
+
+Commissioners can search, filter, sort, and page through the player directory, reveal authorized email addresses, and create or edit player records. Player records do not create Supabase login accounts. Commissioners can inspect active and inactive rosters, add eligible members, change roster membership status, assign captains, create teams and seasons, edit shared team identities, and register teams with eligible captains.
+
+Scheduling accepts Mountain Time, displays existing rink and team bookings, and previews the timestamp before confirmation. New postseason games use official final pairings once every regular-season game is complete and ranks 1–10 are available. The app checks for duplicate postseason participation before submission. Concurrent duplicate prevention on the server has not been verified.
+
+Commissioners can enter scores and statistics for either participating team. Current captains can enter and correct scores for their team's authorized games, and can record player statistics for their own team. Participation is saved one player at a time. Failed saves keep the entered values. The reconciliation compares visible player-goal totals, including goalie goals, with each official score.
+
+Reports call the authorized SQL reporting RPCs. Purely descriptive demand figures use the simulated dataset. Fulfillment divides total filled requests by total noncanceled requests using the reporting view's counts. Expired-request processing is a manual league-wide action.
+
+### Administrative RPCs
+
+| Operation | Existing Supabase RPCs |
+| --- | --- |
+| Player records and email | `create_player`, `update_player`, `get_player_email` |
+| Rosters and captain assignments | `add_roster_member`, `set_roster_member_status`, `assign_team_captain` |
+| Teams and seasons | `create_team`, `update_team`, `create_season`, `register_team_season` |
+| Scheduling and cancellation | `schedule_game`, `cancel_game` |
+| Score and participant statistics | `record_game_score`, `record_player_statistics` |
+| Commissioner's reports | `get_game_score_validation`, `get_substitute_demand_analysis`, `process_expired_requests` |
+
+### Manual checks for Phase 4.3
+
+Use authorized test fixtures. All automated mutation tests are mocked.
+
+1. **Players and rosters.** With a commissioner account, verify email visibility, create and edit a designated player, and check duplicate-email and position-change restrictions. Add a player, reassign a captain, and deactivate and reactivate a non-captain. Use a historical season to confirm its roster is read-only.
+2. **Teams and seasons.** Create a test season, check the date validation, then create and register a team with an eligible captain. Confirm the initial captain membership appears and shared team colors remain readable in both themes.
+3. **Scheduling.** Preview a Saturday time in Mountain Time, test an overlapping slot, and check the standings prerequisites for postseason suggestions. Schedule or cancel only designated fixtures and verify affected substitution and attendance data.
+4. **Scores and statistics.** Try an authorized test game as a captain and commissioner. Check pre-end restrictions and postseason ties, save and correct a final score, and record individual skater, goalie, and confirmed substitute statistics. Check discrepancy and eligibility errors. Verify the captain cannot edit the opposing team's player statistics.
+5. **Reports.** Compare report totals with the underlying RPC output for a test season, review discrepancy navigation, and check season and time-category filters. Run expired-request processing only when changing eligible requests is approved.
+6. **Dates and access.** Check evening registration and approval dates against Supabase. Date-only values retain their stored calendar day. If the stored day is already ahead of Mountain Time, confirm the database session's time zone and how its date was written. Verify administrative routes are inaccessible to noncommissioners, and check narrow and desktop layouts in both themes.
 
 ## Security architecture
 
@@ -131,7 +163,7 @@ npm run build
 npm run preview
 ```
 
-Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, database pagination, historical membership queries, box scores, season affiliations, duplicate substitute requests, and Phase 3 mutations, permissions, and refresh behavior. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
+Vitest covers roles, route protection, navigation, unlinked accounts, season selection, theme persistence, dashboard request states, schedule and reporting filters, game scores, standings and statistics sorting, database pagination, historical membership queries, box scores, season affiliations, duplicate substitute requests, and Phase 3 mutations, permissions, and refresh behavior. Phase 4.3 tests also cover commissioner mutations, captain game and team authorization, scheduling and time conversion, score and statistics entry, partial saves, reporting, and expiration processing. The tests mock the Supabase integration and can run without credentials. Use commissioner-provisioned test accounts to verify the live role-specific pages.
 
 ## GitHub Pages
 
@@ -144,7 +176,7 @@ Vitest covers roles, route protection, navigation, unlinked accounts, season sel
 
 Report rows and game details depend on the records visible to the signed-in user's database policies. Historical team filters depend on visible roster memberships. The database validates all claims. When RLS hides roster information needed to identify the requesting side, the Hub shows the visible matchup and marks the requesting side unavailable. When calling the reporting views, the app checks percentage scale against accompanying totals and renders unavailable statistics as dashes.
 
-Score and player statistics entry, roster administration, season management, scheduling, and reporting are planned for later phases.
+The administration UI excludes deletion, roster transfers, rescheduling, and automatic postseason scheduling. Database RLS and RPC checks remain authoritative for mutations and roster, scheduling, and participation eligibility.
 
 ## AI Development Process
 

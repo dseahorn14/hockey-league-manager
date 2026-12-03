@@ -17,7 +17,7 @@ export function useReport(load, enabled = true, revision = 0) {
   if (!enabled) return {}
   return result?.load === load && result.attempt === attempt && result.revision === revision
     ? { ...result, retry: () => setAttempt(value => value + 1) }
-    : { pending: true }
+    : { pending: true, previousData: result?.load === load ? result.data : undefined }
 }
 
 export function ReportState({ result, subject, children }) {

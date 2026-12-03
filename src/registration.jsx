@@ -5,10 +5,12 @@ import { loadRegistration, submitRegistration } from './player-data'
 import { StatusBadge, usePlayerActions } from './player-actions'
 import { ReportState, useReport } from './report-ui'
 
-const registrationDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'America/Denver' })
+const calendarDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+const mountainDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'America/Denver' })
 export function formatRegistrationDate(value) {
-  const date = new Date(value.length === 10 ? value + 'T12:00:00Z' : value)
-  return Number.isFinite(date.valueOf()) ? registrationDate.format(date) : value
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const date = new Date(value)
+  return Number.isFinite(date.valueOf()) ? (dateOnly ? calendarDate : mountainDate).format(date) : value
 }
 
 export function useRegistration(account) {

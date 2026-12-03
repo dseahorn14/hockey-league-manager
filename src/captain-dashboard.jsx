@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { AttendanceSummary } from './attendance'
 import { StateCard } from './auth'
 import { playerName, seasonName } from './dashboard'
@@ -10,6 +10,7 @@ import { attendanceGroups, hour, isCurrentCaptain, isUpcoming, priorityEnds } fr
 import { ReportState, TeamLabel, useReport } from './report-ui'
 import { gameIncludesTeam } from './reports'
 import { SubstituteApproval } from './substitute-approval'
+import { GameEditor } from './game-management'
 
 const opponentSide = (game, teamId) => game.home_team_season_id === teamId ? 'away' : 'home'
 
@@ -30,7 +31,8 @@ function AttendanceGame({ game, data, account, next }) {
   const groups = attendanceGroups(roster, attendance)
   const expected = [...groups.In, ...groups['No Response']]
   const metrics = [
-    ['Confirmed In', groups.In.length], ['Out', groups.Out.length], ['No Response', groups['No Response'].length],
+    ['Confirmed In', groups.In.length, 'attendance-in'], ['Out', groups.Out.length, 'attendance-out'],
+    ['No Response', groups['No Response'].length, 'attendance-neutral'],
     ['Expected roster attendance', expected.length], ['Confirmed substitutes', substitutes.length],
     ['Unfilled spots', roster.length ? countUnfilled(expected, substitutes) : 'Unavailable'],
   ]
@@ -41,7 +43,7 @@ function AttendanceGame({ game, data, account, next }) {
           <strong><Opponent game={game} teamId={account.team.team_season_id} /></strong></div>
         <GameWhenWhere startTime={game.start_time} rink={game.rink_name} />
       </div>
-      <dl className="captain-metrics">{metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <dl className="captain-metrics">{metrics.map(([label, value, tone]) => <div key={label} className={label === 'Unfilled spots' && value > 0 ? 'unfilled-spots' : tone}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <span className="captain-disclosure"><span className="captain-closed">Show individual responses</span>
         <span className="captain-open">Hide individual responses</span></span>
     </summary>
@@ -85,16 +87,21 @@ function RequestsByGame({ games, requests, account, now, historical = false }) {
 }
 
 function GameManagement({ games, account, now }) {
+  const [selected, setSelected] = useState(null)
   const awaiting = games.filter(game => (game.home_score == null || game.away_score == null) &&
     (game.status === 'Completed' || (game.status === 'Scheduled' && Date.parse(game.start_time) + hour <= now)))
   const awaitingIds = new Set(awaiting.map(game => game.game_id))
   const completed = games.filter(game => game.status === 'Completed' && !awaitingIds.has(game.game_id)).reverse()
+
+  const selectedGame = games.find(game => game.game_id === selected)
 
   function entries(rows, showScore) {
     return <ul className="records captain-results">{rows.map(game => <li key={game.game_id}>
       <div><strong><Opponent game={game} teamId={account.team.team_season_id} /></strong>
         {showScore && <p>Final score (home–away) {game.home_score}–{game.away_score}</p>}</div>
       <GameWhenWhere startTime={game.start_time} rink={game.rink_name} />
+      <button type="button" className="secondary" aria-pressed={selected === game.game_id}
+        onClick={() => setSelected(current => current === game.game_id ? null : game.game_id)}>Manage game</button>
     </li>)}</ul>
   }
   return <section className="card panel">
@@ -106,7 +113,7 @@ function GameManagement({ games, account, now }) {
       <summary>Completed games <span className="pill">{completed.length}</span></summary>
       {completed.length ? entries(completed, true) : <p>No scored games yet.</p>}
     </details>
-    <p className="report-footnote">Score and player statistics entry are planned for Phase 4.3.</p>
+    {selectedGame && <GameEditor key={selectedGame.game_id} game={selectedGame} account={account} />}
   </section>
 }
 
@@ -176,8 +183,7 @@ export function CaptainDashboard({ account }) {
   return <>
     <div className="page-heading"><h1>Captain Dashboard</h1>
       <p>{account.team.team?.team_name ?? 'Current team'} · {seasonName(account.season.active)}</p></div>
-    <ReportState result={result} subject="captain dashboard">
-      {result.data && <CaptainContent account={account} data={result.data} now={stamp} />}
-    </ReportState>
+    <ReportState result={result} subject="captain dashboard" />
+    {(result.data ?? result.previousData) && <CaptainContent account={account} data={result.data ?? result.previousData} now={stamp} />}
   </>
 }

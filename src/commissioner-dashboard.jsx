@@ -10,14 +10,19 @@ import { formatRegistrationDate } from './registration'
 import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
 import { SubstituteApproval } from './substitute-approval'
 
+import { RosterAdmin } from './roster-admin'
+import { TeamSeasonAdmin } from './team-season-admin'
+import { SchedulingAdmin } from './scheduling-admin'
+import { AdminReports } from './admin-reports'
+
 const tabs = [
   ['overview', 'Overview'],
   ['free-agents', 'Free agents'],
   ['requests', 'Substitute requests'],
-  ['rosters', 'Players and rosters', 'Manage player records and roster assignments.'],
-  ['seasons', 'Teams and seasons', 'Manage teams, captains, and season setup.'],
-  ['scheduling', 'Game scheduling', 'Manage the league schedule.'],
-  ['reports', 'Reports', 'Review league-wide operational reports.'],
+  ['rosters', 'Players and rosters'],
+  ['seasons', 'Teams and seasons'],
+  ['scheduling', 'Game scheduling'],
+  ['reports', 'Reports'],
 ]
 
 function ApplicationReview({ application, season, authorized }) {
@@ -173,14 +178,15 @@ export function CommissionerDashboard({ account }) {
   const { now, revision } = usePlayerActions()
   const stamp = now ?? Date.now()
   const [tab, setTab] = useState('overview')
+  const [initialGame, setInitialGame] = useState(null)
   const choice = useSeasonChoice(account.season)
   const current = account.season.active
   const season = tab === 'overview' ? current ?? account.season.browsing : choice.value
   const seasonId = season?.season_id
   const authorized = account.roles.includes('Commissioner')
-  const [, title, planned] = tabs.find(([key]) => key === tab)
+  const overviewWorkflow = ['overview', 'free-agents', 'requests'].includes(tab)
   const load = useCallback(() => loadCommissionerDashboard(account, seasonId), [account, seasonId])
-  const result = useReport(load, authorized && seasonId != null && !planned, revision)
+  const result = useReport(load, authorized && seasonId != null && overviewWorkflow, revision)
   if (!authorized) return <StateCard title="Page access restricted"><p>Commissioner access is required.</p></StateCard>
   const data = result.data
   function openQueue(key) {
@@ -190,11 +196,15 @@ export function CommissionerDashboard({ account }) {
   return <>
     <div className="page-heading"><h1>Commissioner Dashboard</h1>
       <p>{season ? seasonName(season) : 'No season available'}{!current && season && ' · No active season'}</p></div>
-    <nav className="report-tabs hub-tabs" aria-label="Commissioner sections">
-      {tabs.map(([key, label, future]) => <button key={key} type="button" aria-pressed={tab === key}
-        onClick={() => setTab(key)}>{label}{future && <small>Planned</small>}</button>)}
+    <nav className="report-tabs commissioner-nav" aria-label="Commissioner sections">
+      {tabs.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key}
+        onClick={() => { setTab(key); setInitialGame(null) }}>{label}</button>)}
     </nav>
-    {planned ? <StateCard title={title}><p>{planned} Planned for a later phase.</p></StateCard> : <>
+    {tab === 'rosters' && <RosterAdmin account={account} />}
+    {tab === 'seasons' && <TeamSeasonAdmin account={account} />}
+    {tab === 'scheduling' && <SchedulingAdmin account={account} initialGame={initialGame} />}
+    {tab === 'reports' && <AdminReports account={account} openGame={game => { setInitialGame(game); setTab('scheduling') }} />}
+    {overviewWorkflow && <>
       {tab !== 'overview' && <div className="commissioner-season"><SeasonSelect season={account.season} choice={choice} /></div>}
       {seasonId == null ? <StateCard title="No season available"><p>Season data is required for this report.</p></StateCard>
         : <ReportState result={result} subject="commissioner dashboard">

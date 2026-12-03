@@ -73,7 +73,7 @@ describe('Phase 4.2 commissioner management', () => {
       expect(loadCommissionerDashboard).not.toHaveBeenCalled()
     })
 
-  it('shows actionable current-season counts and labels future sections as planned', async () => {
+  it('shows actionable current-season counts and opens roster administration', async () => {
     visit()
     await screen.findByRole('heading', { name: 'Requires your attention' })
     const labels = [['Active teams', 3], ['Rostered players', 42], ['Approved free agents', 1],
@@ -84,8 +84,8 @@ describe('Phase 4.2 commissioner management', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review applications 1' }))
     expect(screen.getByRole('heading', { name: 'Pending applications 1' })).toBeTruthy()
     section(/Players and rosters/)
-    expect(screen.getByRole('heading', { name: 'Players and rosters' })).toBeTruthy()
-    expect(screen.getByText(/Planned for a later phase/)).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Administrative season' })).toBeTruthy()
+    expect(screen.queryByText(/Planned for a later phase/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
   })
 

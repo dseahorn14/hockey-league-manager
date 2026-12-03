@@ -14,15 +14,15 @@ export function PlayerActions({ children }) {
     return () => clearInterval(timer)
   }, [])
 
-  async function run(action, success) {
+  async function run(action, success, refresh = true) {
     if (lock.current) return false
     lock.current = true
     setPending(true)
     setFeedback(null)
     try {
-      await action()
-      setFeedback({ success })
-      setRevision(value => value + 1)
+      const result = await action()
+      setFeedback({ success: typeof success === 'function' ? success(result) : success })
+      if (refresh) setRevision(value => value + 1)
       return true
     } catch (error) {
       setFeedback({ error: error.message })

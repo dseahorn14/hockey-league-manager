@@ -179,9 +179,9 @@ export function loadRegistration(seasonId, playerId) {
     .eq('season_id', seasonId).eq('player_id', playerId).maybeSingle())
 }
 
-async function playerRpc(name, args) {
-  const { error, status } = await supabase.rpc(name, args)
-  if (!error) return
+export async function playerRpc(name, args) {
+  const { data, error, status } = await supabase.rpc(name, args)
+  if (!error) return data
   if (status === 401 || error.code === 'PGRST301') throw new Error('Your session may have expired. Sign in again and retry.')
   if (name === 'claim_substitute' && (error.code === '23505' ||
     /already (?:been )?claimed|no longer open|not open/i.test(error.message ?? ''))) {

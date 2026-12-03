@@ -335,3 +335,29 @@ input { width: 100%; }
 .commissioner-record .game-when-where { color: var(--muted); font-size: .9rem; }
 .commissioner-history > :not(summary) { margin-block-start: .65rem; }
 .commissioner-request-day { gap: .45rem; }
+
+.commissioner-nav { min-width: 0; overflow-x: auto; }
+.commissioner-nav button { flex: 0 0 auto; }
+.commissioner-nav button[aria-pressed="true"] { color: var(--accent); background: var(--selected); border-bottom-color: var(--accent); }
+.admin-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); align-items: end; gap: .65rem; min-width: 0; }
+fieldset.admin-fields { margin: 0; border: 0; padding: 0; }
+.admin-fields select, .admin-fields input, .admin-game-editor { min-width: 0; max-width: 100%; }
+.admin-email { white-space: normal; overflow-wrap: anywhere; }
+.admin-player-stat > form { margin-top: .6rem; }
+.admin-demand-bars { display: grid; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+.admin-demand-bars li { display: grid; grid-template-columns: minmax(65px, auto) minmax(0, 1fr) 3ch; gap: .5rem; align-items: center; }
+.admin-demand-bars meter { width: 100%; accent-color: var(--accent); }
+.unfilled-spots dd { color: var(--error); }
+.captain-game summary, .captain-game-body { padding: .6rem .8rem; }
+.captain-request { padding: .65rem; }
+@media (max-width: 480px) {
+  .commissioner-nav button { padding-inline: .65rem; }
+}
+
+.substitute-list:has(> :only-child) { grid-template-columns: minmax(0, 34rem); }
+.captain-metrics .attendance-in dd { color: #136840; }
+.captain-metrics .attendance-out dd { color: var(--error); }
+.captain-metrics .attendance-neutral dd { color: var(--muted); }
+:root[data-theme="dark"] .captain-metrics .attendance-in dd { color: #a7e5bb; }
+.commissioner-season { min-width: 0; max-width: 100%; }
+.commissioner-season select { width: 100%; min-width: 0; }
