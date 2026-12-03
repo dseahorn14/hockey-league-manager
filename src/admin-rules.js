@@ -1,6 +1,7 @@
 import { denverDate, zone } from './league'
 import { hour, isCurrentCaptain } from './player-rules'
 import { gameIncludesTeam } from './reports'
+import { calendarDateError, parseCalendarDate, parseClockTime } from './date-input'
 
 export const isCommissioner = account => Boolean(account?.roles.includes('Commissioner'))
 export const isEditableSeason = (season, date = denverDate()) => Boolean(season?.end_date && season.end_date >= date)
@@ -23,21 +24,48 @@ export function scoreError(game, home, away, now = Date.now()) {
   return null
 }
 
-const localClock = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+const mountainOffset = new Intl.DateTimeFormat('en-US', {
+  timeZone: zone, timeZoneName: 'longOffset',
 })
 
 export function mountainTimestamp(date, time) {
-  const input = date + 'T' + time + ':00'
-  const wall = Date.parse(input + 'Z')
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/.test(input) || !Number.isFinite(wall)) return null
+  const day = parseCalendarDate(date)
+  const clock = parseClockTime(time)
+  if (day == null || clock == null) return null
+
+  const wall = day + clock
   let instant = wall
+  // Resolve the offset at the candidate instant. If a DST jump skips this
+  // wall time, the offsets won't agree and the time is rejected.
   for (let step = 0; step < 3; step += 1) {
-    const actual = localClock.format(instant).replace(' ', 'T')
-    if (actual === input) return new Date(instant).toISOString()
-    instant += wall - Date.parse(actual + 'Z')
+    const text = mountainOffset.formatToParts(instant).find(part => part.type === 'timeZoneName')?.value
+    const offset = /^GMT([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text)
+    if (!offset) return null
+    const [, sign, hours, minutes, seconds = '0'] = offset
+    const millis = (Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)) * 1000
+    const candidate = wall - (sign === '-' ? -millis : millis)
+    if (candidate === instant) return new Date(instant).toISOString()
+    instant = candidate
   }
+  return null
+}
+
+export function schedulingDateError(date, season, now = Date.now()) {
+  const error = calendarDateError(date, { min: season.start_date, max: season.end_date, label: 'game date' })
+  if (error) return error
+  if (new Date(parseCalendarDate(date)).getUTCDay() !== 6) return 'Games must be scheduled on a Saturday.'
+  if (date < denverDate(new Date(now))) return 'Choose a future game date within the selected season.'
+  return null
+}
+
+export function schedulingTimeError(time, date, now = Date.now()) {
+  if (!time) return 'Enter the Mountain Time start.'
+  if (parseClockTime(time) == null) return 'Enter a valid Mountain Time start.'
+  if (time < '10:30' || time > '23:00') return 'Choose a start between 10:30 AM and 11:00 PM Mountain Time.'
+  if (!date) return null
+  const start = mountainTimestamp(date, time)
+  if (!start) return 'Choose a valid Mountain Time start for this date.'
+  if (Date.parse(start) <= now) return 'Choose a start time in the future.'
   return null
 }
 
@@ -51,14 +79,10 @@ export function postseasonPairings(games, standings) {
 
 export function schedulingError(draft, season, teams, games, now = Date.now()) {
   const { date, time, home, away, rink, type } = draft
+  const error = schedulingDateError(date, season, now) ?? schedulingTimeError(time, date, now)
+  if (error) return error
   const start = mountainTimestamp(date, time)
   const active = new Set(teams.filter(team => team.active).map(team => String(team.team_season_id)))
-  if (!start || new Date(date + 'T12:00:00Z').getUTCDay() !== 6 || time < '10:30' || time > '23:00') {
-    return 'Choose a Saturday start between 10:30 AM and 11:00 PM Mountain Time.'
-  }
-  if (date < season.start_date || date > season.end_date || Date.parse(start) <= now) {
-    return 'Choose a future game date within the selected season.'
-  }
   if (!rink || home === away || !active.has(home) || !active.has(away)) return 'Choose a rink and two different active teams.'
   const relevant = games.filter(game => game.status !== 'Canceled')
   if (type === 'Postseason' && relevant.some(game => game.game_type === 'Postseason' &&

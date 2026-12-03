@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { StateCard } from './auth'
 import { seasonName } from './dashboard'
 import { loadAdminSeasons } from './admin-data'
@@ -9,8 +9,18 @@ export function SelectField({ label, children, ...props }) {
   return <label className="report-field">{label}<select {...props}>{children}</select></label>
 }
 
-export function InputField({ label, ...props }) {
-  return <label className="report-field">{label}<input {...props} /></label>
+export function InputField({ label, error, id, onBlur, ...props }) {
+  const generatedId = useId()
+  const fieldId = id ?? generatedId
+  const [visited, setVisited] = useState(false)
+  const message = visited && error
+  return <div className="report-field">
+    <label htmlFor={fieldId}>{label}</label>
+    <input {...props} id={fieldId} aria-invalid={message ? true : undefined}
+      aria-describedby={message ? fieldId + '-error' : props['aria-describedby']}
+      onBlur={event => { setVisited(true); onBlur?.(event) }} />
+    {message && <small className="error" id={fieldId + '-error'}>{message}</small>}
+  </div>
 }
 
 export function AdminAction({ label, title, description, action, success, disabled, className = 'secondary' }) {

@@ -4,6 +4,7 @@ import { isEditableSeason } from './admin-rules'
 import { AdminAction, AdminSeasonPanel, InputField, SelectField, useAdminReport } from './admin-ui'
 import { playerName, seasonName } from './dashboard'
 import { denverDate } from './league'
+import { calendarDateError } from './date-input'
 import { ConfirmAction, usePlayerActions } from './player-actions'
 import { ReportState, TableRegion, useReport } from './report-ui'
 
@@ -146,6 +147,7 @@ function TeamRoster({ account, season, data, team }) {
     Goalie: 1 - active.filter(row => byId.get(row.player_id)?.position === 'Goalie').length }
   const eligible = data.players.filter(player => !existing.some(row => row.player_id === player.player_id) && canJoin(player.player_id))
   const editable = team.active && isEditableSeason(season)
+  const joiningDateError = calendarDateError(joined, { min: season.start_date, max: season.end_date, label: 'joining date' })
 
   function canJoin(candidate) {
     return capacity[byId.get(candidate)?.position] > 0 &&
@@ -180,15 +182,16 @@ function TeamRoster({ account, season, data, team }) {
         <SelectField label="Eligible player" value={playerId} onChange={event => setPlayerId(event.target.value)}>
           <option value="">Choose a player</option>{eligible.map(player => <option key={player.player_id} value={player.player_id}>{name(player)} · {player.position}</option>)}
         </SelectField>
-        <InputField label="Joining date" type="date" min={season.start_date} max={season.end_date} value={joined}
+        <InputField label="Joining date" type="date" required min={season.start_date} max={season.end_date} value={joined} error={joiningDateError}
           onChange={event => setJoined(event.target.value)} />
       </div>
       <div className="actions"><AdminAction label="Add roster member" title="Add this player to the roster?"
         description={<p>{name(byId.get(Number(playerId)))} · {joined}</p>}
-        disabled={!eligible.some(player => String(player.player_id) === playerId) || joined < season.start_date || joined > season.end_date}
-        success="Roster member added." action={() => mutate('add_roster_member', {
-          p_player_id: Number(playerId), p_joined_date: joined,
-        })} /></div>
+        disabled={!eligible.some(player => String(player.player_id) === playerId) || Boolean(joiningDateError)}
+        success="Roster member added." action={() => {
+          if (joiningDateError) throw new Error(joiningDateError)
+          return mutate('add_roster_member', { p_player_id: Number(playerId), p_joined_date: joined })
+        }} /></div>
       <div className="admin-fields"><SelectField label="New captain" value={captain} onChange={event => setCaptain(event.target.value)}>
         <option value="">Choose an active member</option>{active.filter(row => row.player_id !== team.captain_id).map(row =>
           <option key={row.player_id} value={row.player_id}>{name(byId.get(row.player_id))}</option>)}

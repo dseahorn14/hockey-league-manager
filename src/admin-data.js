@@ -2,7 +2,7 @@ import { read, readPages, supabase } from './data'
 import { playerRpc, loadActiveRoster } from './player-data'
 import { loadGameParticipation, scheduleQuery } from './report-data'
 import { canManageGame, isCommissioner } from './admin-rules'
-import { gameIncludesTeam } from './reports'
+import { gameIncludesTeam, scheduleFields } from './reports'
 
 const publicPlayer = 'player_id,first_name,last_name,position'
 const allPages = (table, fields) => supabase.from(table).select(fields, { count: 'exact' })

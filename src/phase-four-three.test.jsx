@@ -10,12 +10,14 @@ import { SchedulingAdmin } from './scheduling-admin'
 import { TeamSeasonAdmin } from './team-season-admin'
 import { canManageGame, mountainTimestamp, postseasonPairings, schedulingError, scoreError } from './admin-rules'
 import { formatRegistrationDate } from './registration'
+import { calendarDateError, nextCalendarDate, parseCalendarDate, parseClockTime } from './date-input'
+import { PageErrorBoundary } from './page-error-boundary'
 import { loadAdminCatalog, loadAdminReportData, loadAdminRosterData, loadAdminSchedule, loadAdminSeasons,
   loadGamesInWindow, loadPlayerHistory, loadStatEntry } from './admin-data'
 
 vi.mock('./data', async importOriginal => ({
   ...await importOriginal(),
-  supabase: { rpc: vi.fn() },
+  supabase: { rpc: vi.fn(), from: vi.fn() },
 }))
 vi.mock('./admin-data', async importOriginal => ({
   ...await importOriginal(),
@@ -290,5 +292,143 @@ describe('score, statistics, and reports', () => {
     click('Confirm')
     await expectRpc('process_expired_requests', {})
     expect(await screen.findByText('Processed 3 expired requests.')).toBeTruthy()
+  })
+})
+
+
+describe('date-entry regression coverage', () => {
+  it.each(['', '2026', '2026-12-', '2026-2-03', '2026-02-29', '2026-04-31', '2026-13-01',
+    '2026-00-01', '0000-12-05', '10000-12-05', '2026-12-05\n'])('rejects malformed calendar input %j before conversion', input => {
+    expect(parseCalendarDate(input)).toBeNull()
+    expect(mountainTimestamp(input, '11:00')).toBeNull()
+    expect(nextCalendarDate(input)).toBeNull()
+  })
+
+  it.each(['', '1', '12:', '24:00', '10:60', '9:30', '10:30:00', '10:30\n'])('rejects malformed clock input %j', input => {
+    expect(parseClockTime(input)).toBeNull()
+    expect(mountainTimestamp('2026-12-05', input)).toBeNull()
+  })
+
+  it('converts valid wall times without reparsing a locale-formatted year', () => {
+    expect(mountainTimestamp('0002-12-05', '00:00')).toBe('0002-12-05T06:59:56.000Z')
+    expect(mountainTimestamp('2026-12-05', '23:00')).toBe('2026-12-06T06:00:00.000Z')
+    expect(mountainTimestamp('2026-07-04', '10:30')).toBe('2026-07-04T16:30:00.000Z')
+    expect(mountainTimestamp('2026-03-08', '02:30')).toBeNull()
+    expect(nextCalendarDate('2024-02-29')).toBe('2024-03-01')
+    expect(nextCalendarDate('2099-12-31')).toBe('2100-01-01')
+    expect(nextCalendarDate('9999-12-31')).toBeNull()
+    expect(calendarDateError('0002-12-05', { min: '2025-01-01', max: '2099-02-01' })).toMatch(/2025-01-01/)
+  })
+
+  it('queries bookings with the shared game fields and the requested timestamp bounds', async () => {
+    const actual = await vi.importActual('./admin-data')
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lt: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [game], count: 1 }),
+    }
+    supabase.from.mockReturnValue(query)
+    const start = '2099-01-10T07:00:00.000Z'
+    const end = '2099-01-11T07:00:00.000Z'
+    await expect(actual.loadGamesInWindow(start, end)).resolves.toEqual([game])
+    expect(supabase.from).toHaveBeenCalledWith('game_details')
+    expect(query.select).toHaveBeenCalledWith(expect.stringContaining('start_time'), { count: 'exact' })
+    expect(query.gte).toHaveBeenCalledWith('start_time', start)
+    expect(query.lt).toHaveBeenCalledWith('start_time', end)
+  })
+
+  it('preserves other scheduling inputs and checks bookings only for valid dates', async () => {
+    mount(<SchedulingAdmin account={admin} />)
+    const date = await screen.findByLabelText('Game date')
+    const time = screen.getByLabelText('Mountain Time start')
+    const review = screen.getByRole('button', { name: 'Review game' })
+    change('Home team', '8')
+    change('Away team', '9')
+    change('Rink', '3')
+    change('Mountain Time start', '23:00')
+    expect(review.disabled).toBe(true)
+    expect(screen.queryByText('Enter the game date.')).toBeNull()
+
+    change('Game date', '0002-12-05')
+    expect(review.disabled).toBe(true)
+    fireEvent.blur(date)
+    expect(screen.getByText('Choose a game date from 2025-01-01 through 2099-02-01.')).toBeTruthy()
+    change('Game date', '10000-12-05')
+    expect(review.disabled).toBe(true)
+    expect(screen.getByText('Enter a valid game date with a four-digit year.')).toBeTruthy()
+    change('Game date', '')
+    expect(screen.getByText('Enter the game date.')).toBeTruthy()
+    expect(screen.getByLabelText('Home team').value).toBe('8')
+    expect(screen.getByLabelText('Away team').value).toBe('9')
+    expect(screen.getByLabelText('Rink').value).toBe('3')
+    expect(time.value).toBe('23:00')
+    expect(loadGamesInWindow).not.toHaveBeenCalled()
+
+    change('Game date', '2099-01-10')
+    await waitFor(() => expect(review.disabled).toBe(false))
+    expect(loadGamesInWindow).toHaveBeenCalledExactlyOnceWith('2099-01-10T07:00:00.000Z', '2099-01-11T07:00:00.000Z')
+    change('Mountain Time start', '')
+    fireEvent.blur(time)
+    expect(review.disabled).toBe(true)
+    expect(screen.getByText('Enter the Mountain Time start.')).toBeTruthy()
+    change('Mountain Time start', '04:00')
+    expect(review.disabled).toBe(true)
+    expect(screen.getByText('Choose a start between 10:30 AM and 11:00 PM Mountain Time.')).toBeTruthy()
+    change('Mountain Time start', '23:00')
+    expect(review.disabled).toBe(false)
+    click('Review game')
+    expect(screen.getByText('11:00 PM MST')).toBeTruthy()
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it('keeps season details while a year or date range is invalid', async () => {
+    mount(<TeamSeasonAdmin account={admin} />)
+    const create = within((await screen.findByRole('heading', { name: 'Create season' })).closest('form'))
+    change('League name', 'Fixture league', create)
+    change('Season year', '10000', create)
+    change('Start date', '2098-12-01', create)
+    change('End date', '2098-09-01', create)
+    fireEvent.blur(create.getByLabelText('Season year'))
+    fireEvent.blur(create.getByLabelText('End date'))
+    expect(create.getByText('Enter a season year from 1900 through 9999.')).toBeTruthy()
+    expect(create.getByText('Choose an end date on or after the start date.')).toBeTruthy()
+    expect(create.getByRole('button', { name: 'Create season' }).disabled).toBe(true)
+    change('Season year', '2098', create)
+    change('End date', '', create)
+    expect(create.getByRole('button', { name: 'Create season' }).disabled).toBe(true)
+    expect(create.getByLabelText('League name').value).toBe('Fixture league')
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it('disables adding a roster member for an invalid or cleared joining date', async () => {
+    mount(<RosterAdmin account={admin} />)
+    const date = await screen.findByLabelText('Joining date')
+    change('Eligible player', '13')
+    change('Joining date', '0002-12-05')
+    fireEvent.blur(date)
+    expect(screen.getByText('Choose a joining date from 2025-01-01 through 2099-02-01.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add roster member' }).disabled).toBe(true)
+    change('Joining date', '')
+    expect(screen.getByText('Enter the joining date.')).toBeTruthy()
+    expect(screen.getByLabelText('Eligible player').value).toBe('13')
+    expect(screen.getByRole('button', { name: 'Add roster member' }).disabled).toBe(true)
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it('isolates a page rendering failure and lets the user retry', () => {
+    let fails = true
+    function FaultyPage() {
+      if (fails) throw new RangeError('Invalid time value')
+      return <h1>Scheduling recovered</h1>
+    }
+    render(<><nav aria-label="League navigation" /><PageErrorBoundary><FaultyPage /></PageErrorBoundary></>,
+      { onCaughtError: vi.fn() })
+    expect(screen.getByRole('navigation', { name: 'League navigation' })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('This page could not be displayed')
+    fails = false
+    click('Try again')
+    expect(screen.getByRole('heading', { name: 'Scheduling recovered' })).toBeTruthy()
   })
 })

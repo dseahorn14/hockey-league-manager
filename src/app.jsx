@@ -14,6 +14,7 @@ import { CommissionerDashboard } from './commissioner-dashboard'
 import { SubstituteHub } from './substitute-hub'
 import { ActionNotice, PlayerActions } from './player-actions'
 import { RegistrationSummary } from './registration'
+import { PageErrorBoundary } from './page-error-boundary'
 
 const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics, '/my-team': MyTeam, '/substitutes': SubstituteHub, '/captain': CaptainDashboard, '/commissioner': CommissionerDashboard }
 
@@ -115,7 +116,7 @@ function Layout({ account, session, theme }) {
         <Routes>
           {routes.map(route => <Route key={route.path} path={route.path} element={
             <RequireAccess session={session} account={account} route={route}>
-              <RoutePage key={route.path} route={route} account={account} user={session.user} />
+              <PageErrorBoundary key={route.path}><RoutePage route={route} account={account} user={session.user} /></PageErrorBoundary>
             </RequireAccess>
           } />)}
           <Route path="*" element={<Navigate to="/" replace />} />

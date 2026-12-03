@@ -4,6 +4,7 @@ import { isEditableSeason } from './admin-rules'
 import { AdminAction, InputField, SelectField, useAdminReport } from './admin-ui'
 import { playerName, seasonName } from './dashboard'
 import { denverDate } from './league'
+import { calendarDateError } from './date-input'
 import { usePlayerActions } from './player-actions'
 import { ReportState, TeamLabel, useReport } from './report-ui'
 
@@ -37,16 +38,17 @@ function TeamForm({ account, team }) {
 function SeasonForm({ account }) {
   const currentYear = Number(denverDate().slice(0, 4))
   const [draft, setDraft] = useState({ name: 'Spring', year: String(currentYear), start: '', end: '', league: '' })
-  const [validation, setValidation] = useState(null)
   const { pending, run } = usePlayerActions()
-  function change(key, value) { setDraft({ ...draft, [key]: value }) }
+  const yearError = /^[1-9]\d{3}$/.test(draft.year) && Number(draft.year) >= 1900
+    ? null : 'Enter a season year from 1900 through 9999.'
+  const startError = calendarDateError(draft.start, { label: 'start date' })
+  const endError = calendarDateError(draft.end, { label: 'end date' }) ??
+    (!startError && draft.end < draft.start ? 'Choose an end date on or after the start date.' : null)
+  const invalid = Boolean(yearError || startError || endError || !draft.league.trim())
+  function change(key, value) { setDraft(current => ({ ...current, [key]: value })) }
   async function save(event) {
     event.preventDefault()
-    if (!draft.start || !draft.end || draft.start > draft.end) {
-      setValidation('Choose a start date on or before the end date.')
-      return
-    }
-    setValidation(null)
+    if (invalid) return
     if (await run(() => adminMutation(account, 'create_season', {
       p_name: draft.name, p_year: Number(draft.year), p_start_date: draft.start,
       p_end_date: draft.end, p_league: draft.league.trim(),
@@ -58,15 +60,14 @@ function SeasonForm({ account }) {
       <SelectField label="Season name" value={draft.name} onChange={event => change('name', event.target.value)}>
         {['Spring', 'Summer', 'Fall'].map(value => <option key={value}>{value}</option>)}
       </SelectField>
-      <InputField label="Season year" type="number" min="1900" max="9999" step="1" required value={draft.year}
+      <InputField label="Season year" type="number" min="1900" max="9999" step="1" required value={draft.year} error={yearError}
         onChange={event => change('year', event.target.value)} />
-      <InputField label="Start date" type="date" required value={draft.start} onChange={event => change('start', event.target.value)} />
-      <InputField label="End date" type="date" required value={draft.end} onChange={event => change('end', event.target.value)} />
+      <InputField label="Start date" type="date" required value={draft.start} error={startError} onChange={event => change('start', event.target.value)} />
+      <InputField label="End date" type="date" required value={draft.end} error={endError} onChange={event => change('end', event.target.value)} />
       <InputField label="League name" required value={draft.league} onChange={event => change('league', event.target.value)} />
     </div>
-    {validation && <p className="error" role="alert">{validation}</p>}
     <p className="report-footnote">Register teams and schedule games after creating the season.</p>
-    <div className="actions"><button type="submit" className="primary" disabled={pending || !draft.league.trim()}>Create season</button></div>
+    <div className="actions"><button type="submit" className="primary" disabled={pending || invalid}>Create season</button></div>
   </form>
 }
 

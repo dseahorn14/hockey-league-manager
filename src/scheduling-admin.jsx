@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { adminMutation, loadAdminSchedule, loadGamesInWindow } from './admin-data'
-import { isEditableSeason, mountainTimestamp, postseasonPairings, schedulingError } from './admin-rules'
+import { isEditableSeason, mountainTimestamp, postseasonPairings, schedulingDateError, schedulingError, schedulingTimeError } from './admin-rules'
 import { AdminSeasonPanel, InputField, SelectField, useAdminReport } from './admin-ui'
 import { GameEditor } from './game-management'
 import { GameWhenWhere } from './game-when-where'
-import { denverDate, gameTime } from './league'
+import { gameTime } from './league'
+import { nextCalendarDate } from './date-input'
 import { ConfirmAction, usePlayerActions } from './player-actions'
 import { ReportState, useReport } from './report-ui'
 
@@ -12,12 +13,16 @@ function SchedulingForm({ account, season, data }) {
   const [draft, setDraft] = useState({ date: '', time: '', home: '', away: '', rink: '', type: 'Regular' })
   const [preview, setPreview] = useState(null)
   const [validation, setValidation] = useState(null)
-  const { pending, revision, run } = usePlayerActions()
-  const midnight = mountainTimestamp(draft.date, '00:00')
-  const nextDay = midnight ? new Date(Date.parse(draft.date + 'T12:00:00Z') + 24 * 3600000).toISOString().slice(0, 10) : null
+  const { pending, revision, run, now } = usePlayerActions()
+  const currentTime = now ?? Date.now()
+  const dateIssue = schedulingDateError(draft.date, season, currentTime)
+  const timeIssue = schedulingTimeError(draft.time, dateIssue ? null : draft.date, currentTime)
+  const nextDay = dateIssue ? null : nextCalendarDate(draft.date)
+  const midnight = nextDay ? mountainTimestamp(draft.date, '00:00') : null
   const windowEnd = nextDay ? mountainTimestamp(nextDay, '00:00') : null
+  const validWindow = Boolean(midnight && windowEnd)
   const load = useCallback(() => loadGamesInWindow(midnight, windowEnd), [midnight, windowEnd])
-  const windowReport = useReport(load, Boolean(midnight && windowEnd), revision)
+  const windowReport = useReport(load, validWindow, revision)
   const teams = data.teams.filter(row => row.active)
   const allGames = [...new Map([...data.games, ...(windowReport.data ?? [])].map(game => [game.game_id, game])).values()]
   const pairs = postseasonPairings(data.games, data.standings.filter(row => teams.some(team => team.team_season_id === row.team_season_id)))
@@ -25,18 +30,20 @@ function SchedulingForm({ account, season, data }) {
   function validate(values) {
     const error = schedulingError(values, season, teams, allGames)
     if (error) return error
+    if (!windowReport.data) return 'Wait for the booking check before scheduling this game.'
     if (values.type === 'Postseason' && !pairs.some(pair => {
       const ids = pair.map(row => String(row.team_season_id))
       return ids.includes(values.home) && ids.includes(values.away)
     })) return 'Choose a matchup from the final regular-season pairings.'
     return null
   }
-  function set(key, value) { setDraft({ ...draft, [key]: value }); setValidation(null) }
+  function set(key, value) { setDraft(current => ({ ...current, [key]: value })); setValidation(null) }
   function review(event) {
     event.preventDefault()
     const error = validate(draft)
     if (error) { setValidation(error); return }
-    setPreview({ ...draft, stamp: mountainTimestamp(draft.date, draft.time) })
+    const stamp = mountainTimestamp(draft.date, draft.time)
+    if (stamp) setPreview({ ...draft, stamp })
   }
   async function save() {
     const ok = await run(() => {
@@ -55,9 +62,9 @@ function SchedulingForm({ account, season, data }) {
     <p>Enter Saturday games between 10:30 AM and 11:00 PM Mountain Time. Each slot lasts one hour.</p>
     <fieldset className="admin-fields" disabled={pending || preview != null}>
       <InputField label="Game date" type="date" required min={season.start_date} max={season.end_date}
-        value={draft.date} onChange={event => set('date', event.target.value)} />
+        value={draft.date} error={dateIssue} onChange={event => set('date', event.target.value)} />
       <InputField label="Mountain Time start" type="time" required min="10:30" max="23:00"
-        value={draft.time} onChange={event => set('time', event.target.value)} />
+        value={draft.time} error={timeIssue} onChange={event => set('time', event.target.value)} />
       {['home', 'away'].map(side => <SelectField key={side} label={side === 'home' ? 'Home team' : 'Away team'} required
         value={draft[side]} onChange={event => set(side, event.target.value)}>
         <option value="">Choose an active team</option>{teams.map(row => <option key={row.team_season_id} value={row.team_season_id}>
@@ -70,7 +77,7 @@ function SchedulingForm({ account, season, data }) {
         <option>Regular</option><option>Postseason</option>
       </SelectField>
     </fieldset>
-    {draft.date && <section className="section"><h3>Games on the selected date</h3>
+    {validWindow && <section className="section"><h3>Games on the selected date</h3>
       <ReportState result={windowReport} subject="rink and team bookings">
         {windowReport.data?.length ? <ul className="records">{windowReport.data.map(game => <li key={game.game_id}>
           <strong>{game.home_team_name} vs. {game.away_team_name}</strong><span>{gameTime(game.start_time)} · {game.rink_name} · {game.status}</span>
@@ -89,7 +96,7 @@ function SchedulingForm({ account, season, data }) {
         })}</ul>}
     </details>
     {validation && <p className="error" role="alert">{validation}</p>}
-    <div className="actions"><button type="submit" className="primary" disabled={pending || preview != null || !windowReport.data}>Review game</button></div>
+    <div className="actions"><button type="submit" className="primary" disabled={pending || preview != null || Boolean(dateIssue || timeIssue) || !windowReport.data}>Review game</button></div>
     {preview && <ConfirmAction title="Schedule this game?" label="Schedule game" pending={pending}
       onConfirm={save} onClose={() => setPreview(null)}>
       <p>{teamName(preview.home)} vs. {teamName(preview.away)} · {preview.type}</p>
