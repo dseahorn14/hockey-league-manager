@@ -22,7 +22,7 @@ function TeamForm({ account, team }) {
     if (ok && !team) setTeamName('')
   }
   return <form className="section" onSubmit={save}>
-    <h3>{team ? 'Edit team identity' : 'Create team'}</h3>
+    <h3>{team ? 'Edit Team Identity' : 'Create Team'}</h3>
     {team && <p>Changing this shared name or color also changes how the team appears in historical seasons.</p>}
     <div className="admin-fields">
       <InputField label="Team name" value={teamName} required onChange={event => setTeamName(event.target.value)} />
@@ -55,7 +55,7 @@ function SeasonForm({ account }) {
     }), 'Season created.')) setDraft({ ...draft, start: '', end: '', league: '' })
   }
   return <form className="card panel" onSubmit={save}>
-    <h3>Create season</h3>
+    <h3>Create Season</h3>
     <div className="admin-fields">
       <SelectField label="Season name" value={draft.name} onChange={event => change('name', event.target.value)}>
         {['Spring', 'Summer', 'Fall'].map(value => <option key={value}>{value}</option>)}
@@ -113,11 +113,11 @@ function Catalog({ data, account }) {
       </SelectField>
       {team && <>
         <TeamForm key={team.team_id + ':' + team.team_name + ':' + team.team_color} account={account} team={team} />
-        <h3>Team season history</h3>
+        <h3>Team Season History</h3>
         {teamSeasons.length ? <ul className="records">{teamSeasons.map(row => <li key={row.team_season_id}>
           {seasonName(data.seasons.find(season => season.season_id === row.season_id)) ?? 'Season unavailable'} · {row.active ? 'Active registration' : 'Inactive registration'}
         </li>)}</ul> : <p>No season registrations.</p>}
-        <h3>Register for a season</h3>
+        <h3>Register For A Season</h3>
         <SelectField label="Registration season" value={target?.season_id ?? ''} onChange={event => setSeasonId(event.target.value)}>
           {!target && <option value="">No eligible seasons</option>}
           {eligible.map(row => <option key={row.season_id} value={row.season_id}>{seasonName(row)}</option>)}

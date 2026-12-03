@@ -32,7 +32,7 @@ function ScoreForm({ game, account }) {
     if (saved) setConfirm(false)
   }
   return <form className="section" onSubmit={preview}>
-    <h3>{game.status === 'Completed' ? 'Correct final score' : 'Record final score'}</h3>
+    <h3>{game.status === 'Completed' ? 'Correct Final Score' : 'Record Final Score'}</h3>
     <div className="admin-fields">
       {['home', 'away'].map(side => <InputField key={side} label={side === 'home' ? 'Home score' : 'Away score'}
         type="number" min="0" step="1" required value={scores[side]} disabled={confirm || pending}
@@ -118,7 +118,7 @@ function StatisticsEditor({ account, game, teamId }) {
   const { people, recorded } = result.data
   const results = persisted.rows ?? recorded
   return <div className="section">
-    <div className="card panel"><h4>Score reconciliation</h4>
+    <div className="card panel"><h4>Score Reconciliation</h4>
       {['home', 'away'].map(side => {
         const id = game[side + '_team_season_id']
         const { official, goals, matches } = scoreReconciliation(game, results, id)
@@ -165,8 +165,8 @@ export function GameEditor({ account, game, cancel = false }) {
         return adminMutation(account, 'cancel_game', { p_game_id: game.game_id })
       }} />}
     <ScoreForm key={[game.game_id, game.status, game.home_score, game.away_score].join(':')} account={account} game={game} />
-    {game.status === 'Completed' && <section className="section"><h3>Player statistics</h3>
-      {allowed.length > 1 && <SelectField label="Statistics team" value={side} onChange={event => setSelected(event.target.value)}>
+    {game.status === 'Completed' && <section className="section"><h3>Player Statistics</h3>
+      {allowed.length > 1 && <SelectField label="Statistics Team" value={side} onChange={event => setSelected(event.target.value)}>
         {allowed.map(option => <option key={option} value={option}>{game[option + '_team_name'] ?? option}</option>)}
       </SelectField>}
       <StatisticsEditor key={id} account={account} game={game} teamId={id} />

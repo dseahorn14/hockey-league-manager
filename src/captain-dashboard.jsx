@@ -55,7 +55,7 @@ function RequestCard({ request, game, account, historical, now }) {
   const priority = priorityEnds(request)
   return <article className="card panel captain-request">
     <div className="captain-request-title">
-      <div><h4>{playerName(request.absentPlayer) || 'Absent player unavailable'}</h4>
+      <div><h4>{playerName(request.absentPlayer) || 'Absent Player Unavailable'}</h4>
         <p>{request.position_needed ?? 'Position unavailable'} needed</p></div>
       <StatusBadge value={request.status} />
     </div>
@@ -105,12 +105,12 @@ function GameManagement({ games, account, now }) {
     </li>)}</ul>
   }
   return <section className="card panel">
-    <h2>Game management</h2>
-    <div><h3>Awaiting score entry</h3>
+    <h2>Game Management</h2>
+    <div><h3>Awaiting Score Entry</h3>
       {awaiting.length ? entries(awaiting, false) : <p>No games awaiting score entry.</p>}
     </div>
     <details className="report-legend">
-      <summary>Completed games <span className="pill">{completed.length}</span></summary>
+      <summary>Completed Games <span className="pill">{completed.length}</span></summary>
       {completed.length ? entries(completed, true) : <p>No scored games yet.</p>}
     </details>
     {selectedGame && <GameEditor key={selectedGame.game_id} game={selectedGame} account={account} />}
@@ -130,21 +130,21 @@ function CaptainContent({ account, data, now }) {
   const groupProps = { account, now }
   return <>
     <div className="captain-summary">
-      <article className="card panel"><h2>Next scheduled game</h2>
+      <article className="card panel"><h2>Next Scheduled Game</h2>
         {next ? <><strong><Opponent game={next} teamId={account.team.team_season_id} /></strong>
           <GameWhenWhere startTime={next.start_time} rink={next.rink_name} /></> : <p>No upcoming games.</p>}</article>
-      {[['Pending approval', pending.length], ['Awaiting a claim', open.length], ['Confirmed upcoming substitutes', filled.length]]
+      {[['Pending Approval', pending.length], ['Awaiting A Claim', open.length], ['Confirmed Upcoming Substitutes', filled.length]]
         .map(([label, value]) => <article className="card panel" key={label}><h2>{label}</h2><strong>{value}</strong></article>)}
     </div>
     <section className="section">
-      <h2>Requires your attention</h2>
+      <h2>Requires Your Attention</h2>
       <p>Pending substitute requests for your upcoming games.</p>
       {data.namesError && <p className="error" role="status">Some player names are unavailable. {data.namesError}</p>}
       {pending.length ? <RequestsByGame {...groupProps} games={upcoming} requests={pending} />
         : <div className="card panel"><p>No requests need approval.</p></div>}
     </section>
     <section className="section">
-      <h2>Upcoming games and attendance</h2>
+      <h2>Upcoming Games and Attendance</h2>
       {!upcoming.length && <p>No upcoming games to manage.</p>}
       {upcoming.map((game, index) => {
         const substitutes = filled.filter(row => row.game_id === game.game_id)
@@ -154,17 +154,17 @@ function CaptainContent({ account, data, now }) {
       })}
     </section>
     <section className="section">
-      <h2>Substitute request status</h2>
+      <h2>Substitute Request Status</h2>
       <details className="card panel report-legend captain-monitor" open>
-        <summary>Open — awaiting a substitute <span className="pill">{open.length}</span></summary>
+        <summary>Open — Awaiting A Substitute <span className="pill">{open.length}</span></summary>
         {open.length ? <RequestsByGame {...groupProps} games={upcoming} requests={open} /> : <p>No open requests.</p>}
       </details>
       <details className="card panel report-legend captain-monitor" open>
-        <summary>Filled — substitute confirmed <span className="pill">{filled.length}</span></summary>
+        <summary>Filled — Substitute Confirmed <span className="pill">{filled.length}</span></summary>
         {filled.length ? <RequestsByGame {...groupProps} games={upcoming} requests={filled} /> : <p>No filled upcoming requests.</p>}
       </details>
       <details className="card panel report-legend captain-monitor">
-        <summary>Historical requests <span className="pill">{historical.length}</span></summary>
+        <summary>Historical Requests <span className="pill">{historical.length}</span></summary>
         {historical.length ? <RequestsByGame {...groupProps} games={games} requests={historical} historical />
           : <p>No historical requests.</p>}
       </details>

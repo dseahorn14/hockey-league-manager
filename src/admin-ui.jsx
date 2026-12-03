@@ -48,7 +48,7 @@ export function AdminSeasonPanel({ account, children, initialSeasonId }) {
   const id = selected || String(account.season.browsing?.season_id ?? '')
   const season = seasons.find(row => String(row.season_id) === id) ?? seasons[0]
   return <>
-    <div className="commissioner-season"><SelectField label="Administrative season" value={season?.season_id ?? ''}
+    <div className="commissioner-season"><SelectField label="Administrative Season" value={season?.season_id ?? ''}
       onChange={event => setSelected(event.target.value)}>
       {!seasons.length && <option value="">No seasons available</option>}
       {seasons.map(row => <option key={row.season_id} value={row.season_id}>{seasonName(row)}</option>)}

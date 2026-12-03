@@ -80,9 +80,9 @@ describe('Captain Dashboard', () => {
 
   it('prioritizes the next game and pending requests and shows upcoming attendance in chronological order', async () => {
     const { container } = visit()
-    await screen.findByRole('heading', { name: 'Requires your attention' })
-    expect(screen.getByRole('heading', { name: 'Next scheduled game' }).parentElement.textContent).toContain('Owls')
-    const attention = within(screen.getByRole('heading', { name: 'Requires your attention' }).parentElement)
+    await screen.findByRole('heading', { name: 'Requires Your Attention' })
+    expect(screen.getByRole('heading', { name: 'Next Scheduled Game' }).parentElement.textContent).toContain('Owls')
+    const attention = within(screen.getByRole('heading', { name: 'Requires Your Attention' }).parentElement)
     expect(attention.getByRole('heading', { name: 'Mia Bell' })).toBeTruthy()
     expect(attention.getByText('Goalie needed')).toBeTruthy()
     expect(attention.getByText('South Rink')).toBeTruthy()
@@ -105,12 +105,12 @@ describe('Captain Dashboard', () => {
     expect(within(cards[1]).getByText('Kai Gray · Goalie')).toBeTruthy()
     expect(within(cards[1]).getByText('Skater · Captain · You')).toBeTruthy()
     expect(within(cards[1]).queryByRole('button', { name: 'Out' })).toBeNull()
-    const history = screen.getByText('Historical requests').parentElement
+    const history = screen.getByText('Historical Requests').parentElement
     expect(history.open).toBe(false)
     expect(within(history).queryByRole('button', { name: 'Approve request' })).toBeNull()
     expect(screen.getByText('Open to all eligible players.')).toBeTruthy()
     expect(screen.getByText('Hawks')).toBeTruthy()
-    const scored = screen.getByText('Completed games').parentElement
+    const scored = screen.getByText('Completed Games').parentElement
     expect(within(scored).getByText('Final score (home–away) 3–2')).toBeTruthy()
   })
 
@@ -132,7 +132,7 @@ describe('Captain Dashboard', () => {
     await act(async () => finish({ error: null }))
     expect(await screen.findByText(/Substitute request approved/)).toBeTruthy()
     expect(await screen.findByText('No requests need approval.')).toBeTruthy()
-    const openGroup = screen.getByText('Open — awaiting a substitute').parentElement
+    const openGroup = screen.getByText('Open — Awaiting A Substitute').parentElement
     expect(within(openGroup).getByText(/Free-agent priority until/)).toBeTruthy()
     expect(loadCaptainDashboard).toHaveBeenCalledTimes(2)
   })
@@ -143,7 +143,7 @@ describe('Captain Dashboard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Approve request' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Captain approval denied.')
-    expect(screen.getByRole('heading', { name: 'Requires your attention' }).parentElement.textContent).toContain('Pending')
+    expect(screen.getByRole('heading', { name: 'Requires Your Attention' }).parentElement.textContent).toContain('Pending')
     expect(screen.getByRole('button', { name: 'Confirm approval' }).disabled).toBe(false)
     expect(loadCaptainDashboard).toHaveBeenCalledTimes(1)
   })

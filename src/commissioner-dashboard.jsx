@@ -17,11 +17,11 @@ import { AdminReports } from './admin-reports'
 
 const tabs = [
   ['overview', 'Overview'],
-  ['free-agents', 'Free agents'],
-  ['requests', 'Substitute requests'],
-  ['rosters', 'Players and rosters'],
-  ['seasons', 'Teams and seasons'],
-  ['scheduling', 'Game scheduling'],
+  ['free-agents', 'Free Agents'],
+  ['requests', 'Substitute Requests'],
+  ['rosters', 'Players and Rosters'],
+  ['seasons', 'Teams and Seasons'],
+  ['scheduling', 'Game Scheduling'],
   ['reports', 'Reports'],
 ]
 
@@ -62,7 +62,7 @@ function ApplicationCard({ application, season, authorized }) {
   const { player, approval_status: status, registration_date: applied, approval_date: reviewed } = application
   return <article className="card panel commissioner-record">
     <div className="substitute-card-header">
-      <div><h3>{playerName(player) || 'Player name unavailable'}</h3><p>{player?.position ?? 'Position unavailable'}</p></div>
+      <div><h3>{playerName(player) || 'Player Name Unavailable'}</h3><p>{player?.position ?? 'Position unavailable'}</p></div>
       <StatusBadge value={status} />
     </div>
     <p>{seasonName(season)} · {applied ? 'Applied ' + formatRegistrationDate(applied) : 'Application date unavailable'}</p>
@@ -76,13 +76,13 @@ function FreeAgents({ applications, season, authorized }) {
   const renderCard = application => <ApplicationCard key={application.player_id} application={application}
     season={season} authorized={authorized} />
   return <section className="section">
-    <h2>Pending applications <span className="pill">{pending.length}</span></h2>
+    <h2>Pending Applications <span className="pill">{pending.length}</span></h2>
     {pending.length ? <div className="substitute-list">{pending.map(renderCard)}</div>
       : <div className="card panel"><p>No applications need review.</p></div>}
     {['Approved', 'Rejected'].map(status => {
       const rows = applications.filter(row => row.approval_status === status)
       return <details key={status} className="card panel report-legend commissioner-history">
-        <summary>{status} applications <span className="pill">{rows.length}</span></summary>
+        <summary>{status} Applications <span className="pill">{rows.length}</span></summary>
         {rows.length ? <div className="substitute-list">{rows.map(renderCard)}</div> : <p>No {status.toLowerCase()} applications.</p>}
       </details>
     })}
@@ -96,7 +96,7 @@ function CommissionerRequest({ request, active, authorized, now }) {
   return <article className="card panel commissioner-record">
     <div className="substitute-card-header">
       <div className="substitute-matchup">
-        <h4><TeamLabel name={(side && game[side + '_team_name']) || 'Requesting team unavailable'}
+        <h4><TeamLabel name={(side && game[side + '_team_name']) || 'Requesting Team Unavailable'}
           color={side ? game[side + '_team_color'] : undefined} /></h4>
         <p>{side ? 'vs. ' + (game[other + '_team_name'] ?? 'Opponent unavailable')
           : [game.home_team_name, game.away_team_name].filter(Boolean).join(' vs. ') || 'Game matchup unavailable'}</p>
@@ -129,9 +129,9 @@ function SubstituteRequests({ requests, authorized, now }) {
   const live = requests.filter(row => isUpcoming(row.game, now))
   const history = requests.filter(row => !isUpcoming(row.game, now) || !['Pending', 'Open', 'Filled'].includes(row.status))
   const sections = [
-    ['Pending', 'Pending approval', 'No substitute requests need approval.'],
-    ['Open', 'Open requests', 'No upcoming open requests.'],
-    ['Filled', 'Confirmed replacements', 'No confirmed upcoming replacements.'],
+    ['Pending', 'Pending Approval', 'No substitute requests need approval.'],
+    ['Open', 'Open Requests', 'No upcoming open requests.'],
+    ['Filled', 'Confirmed Replacements', 'No confirmed upcoming replacements.'],
   ]
   return <>
     {sections.map(([status, title, empty]) => {
@@ -142,7 +142,7 @@ function SubstituteRequests({ requests, authorized, now }) {
       </section>
     })}
     <details className="card panel report-legend commissioner-history">
-      <summary>Historical requests <span className="pill">{history.length}</span></summary>
+      <summary>Historical Requests <span className="pill">{history.length}</span></summary>
       {history.length ? <RequestDays requests={history} authorized={authorized} now={now} />
         : <p>No historical requests.</p>}
     </details>
@@ -155,14 +155,14 @@ function Overview({ data, now, setTab }) {
   const pendingApps = data.applications.filter(row => row.approval_status === 'Pending').length
   const pendingRequests = upcomingRequests.filter(row => row.status === 'Pending').length
   const metrics = [
-    ['Active teams', data.activeTeams], ['Rostered players', data.rosteredPlayers],
-    ['Approved free agents', data.applications.filter(row => row.approval_status === 'Approved').length],
-    ['Pending free-agent applications', pendingApps], ['Upcoming games', upcomingGames],
-    ['Open substitute requests', upcomingRequests.filter(row => row.status === 'Open').length],
+    ['Active Teams', data.activeTeams], ['Rostered Players', data.rosteredPlayers],
+    ['Approved Free Agents', data.applications.filter(row => row.approval_status === 'Approved').length],
+    ['Pending Free-Agent Applications', pendingApps], ['Upcoming Games', upcomingGames],
+    ['Open Substitute Requests', upcomingRequests.filter(row => row.status === 'Open').length],
   ]
   return <>
     <section className="card panel commissioner-attention">
-      <h2>Requires your attention</h2>
+      <h2>Requires Your Attention</h2>
       <div className="actions">
         <button type="button" className="secondary" onClick={() => setTab('free-agents')}>Review applications <strong>{pendingApps}</strong></button>
         <button type="button" className="secondary" onClick={() => setTab('requests')}>Review substitute requests <strong>{pendingRequests}</strong></button>

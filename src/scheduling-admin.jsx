@@ -58,7 +58,7 @@ function SchedulingForm({ account, season, data }) {
     if (ok) setPreview(null)
   }
   return <form className="card panel" onSubmit={review}>
-    <h2>Schedule a game</h2>
+    <h2>Schedule A Game</h2>
     <p>Enter Saturday games between 10:30 AM and 11:00 PM Mountain Time. Each slot lasts one hour.</p>
     <fieldset className="admin-fields" disabled={pending || preview != null}>
       <InputField label="Game date" type="date" required min={season.start_date} max={season.end_date}
@@ -77,14 +77,14 @@ function SchedulingForm({ account, season, data }) {
         <option>Regular</option><option>Postseason</option>
       </SelectField>
     </fieldset>
-    {validWindow && <section className="section"><h3>Games on the selected date</h3>
+    {validWindow && <section className="section"><h3>Games On The Selected Date</h3>
       <ReportState result={windowReport} subject="rink and team bookings">
         {windowReport.data?.length ? <ul className="records">{windowReport.data.map(game => <li key={game.game_id}>
           <strong>{game.home_team_name} vs. {game.away_team_name}</strong><span>{gameTime(game.start_time)} · {game.rink_name} · {game.status}</span>
         </li>)}</ul> : <p>No games are visible on that date.</p>}
       </ReportState>
     </section>}
-    <details className="report-legend"><summary>Final standings and postseason pairings</summary>
+    <details className="report-legend"><summary>Final Standings and Postseason Pairings</summary>
       {!pairs.length ? <p>Pairings become available once exactly 10 active teams have completed 45 regular-season games, with each team playing every other team once, and official standings contain ranks 1 through 10. Canceled games do not count.</p>
         : <ul className="records">{pairs.map(([home, away]) => {
           const scheduled = data.games.some(game => game.game_type === 'Postseason' && game.status !== 'Canceled' &&
@@ -116,7 +116,7 @@ function SeasonScheduleAdmin({ account, season, initialGame }) {
     {data && <>
       {isEditableSeason(season) ? <SchedulingForm account={account} season={season} data={data} />
         : <p>New games require a current or future season.</p>}
-      <div className="commissioner-season"><SelectField label="Manage an existing game" value={selected} onChange={event => setSelected(event.target.value)}>
+      <div className="commissioner-season"><SelectField label="Manage an Existing Game" value={selected} onChange={event => setSelected(event.target.value)}>
         <option value="">Choose a game</option>{available.map(row => <option key={row.game_id} value={row.game_id}>
           {gameTime(row.start_time)} · {row.home_team_name} vs. {row.away_team_name} · {row.status}
         </option>)}

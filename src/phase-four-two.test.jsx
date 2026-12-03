@@ -75,16 +75,21 @@ describe('Phase 4.2 commissioner management', () => {
 
   it('shows actionable current-season counts and opens roster administration', async () => {
     visit()
-    await screen.findByRole('heading', { name: 'Requires your attention' })
-    const labels = [['Active teams', 3], ['Rostered players', 42], ['Approved free agents', 1],
-      ['Pending free-agent applications', 1], ['Upcoming games', 1], ['Open substitute requests', 1]]
+    await screen.findByRole('heading', { name: 'Requires Your Attention' })
+    const navigation = within(screen.getByRole('navigation', { name: 'Commissioner sections' }))
+    expect(navigation.getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Overview', 'Free Agents', 'Substitute Requests', 'Players and Rosters', 'Teams and Seasons',
+      'Game Scheduling', 'Reports',
+    ])
+    const labels = [['Active Teams', 3], ['Rostered Players', 42], ['Approved Free Agents', 1],
+      ['Pending Free-Agent Applications', 1], ['Upcoming Games', 1], ['Open Substitute Requests', 1]]
     for (const [label, value] of labels) {
       expect(screen.getByRole('heading', { name: label }).nextElementSibling.textContent).toBe(String(value))
     }
     fireEvent.click(screen.getByRole('button', { name: 'Review applications 1' }))
-    expect(screen.getByRole('heading', { name: 'Pending applications 1' })).toBeTruthy()
-    section(/Players and rosters/)
-    expect(screen.getByRole('combobox', { name: 'Administrative season' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Pending Applications 1' })).toBeTruthy()
+    section(/Players and Rosters/)
+    expect(screen.getByRole('combobox', { name: 'Administrative Season' })).toBeTruthy()
     expect(screen.queryByText(/Planned for a later phase/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
   })
@@ -94,8 +99,8 @@ describe('Phase 4.2 commissioner management', () => {
       ...data, applications: [{ ...application, approval_status: decision }, data.applications[1]],
     })
     visit()
-    await screen.findByRole('heading', { name: 'Requires your attention' })
-    section('Free agents')
+    await screen.findByRole('heading', { name: 'Requires Your Attention' })
+    section('Free Agents')
     const applicant = screen.getByRole('heading', { name: 'Jules Test' }).closest('article')
     expect(within(applicant).getByText('Goalie')).toBeTruthy()
     expect(within(applicant).getByText('Fall 2026 · Applied Dec 1, 2026')).toBeTruthy()
@@ -108,7 +113,7 @@ describe('Phase 4.2 commissioner management', () => {
     expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith('review_free_agent_registration', {
       p_season_id: 6, p_player_id: 222, p_decision: decision,
     })
-    const history = screen.getByText(decision + ' applications').parentElement
+    const history = screen.getByText(decision + ' Applications').parentElement
     expect(history.open).toBe(false)
     expect(within(history).getByRole('heading', { name: 'Jules Test', hidden: true })).toBeTruthy()
     expect(loadCommissionerDashboard).toHaveBeenCalledTimes(2)
@@ -117,12 +122,12 @@ describe('Phase 4.2 commissioner management', () => {
   it('shows the RPC error and leaves an unsuccessful review pending', async () => {
     supabase.rpc.mockResolvedValue({ error: { message: 'Application already reviewed by another commissioner.' }, status: 409 })
     visit()
-    await screen.findByRole('heading', { name: 'Requires your attention' })
-    section('Free agents')
+    await screen.findByRole('heading', { name: 'Requires Your Attention' })
+    section('Free Agents')
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }))
     expect((await screen.findByRole('alert')).textContent).toContain('already reviewed by another commissioner')
-    expect(screen.getByRole('heading', { name: 'Pending applications 1' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Pending Applications 1' })).toBeTruthy()
     expect(loadCommissionerDashboard).toHaveBeenCalledTimes(1)
   })
 
@@ -131,15 +136,15 @@ describe('Phase 4.2 commissioner management', () => {
       ...data, requests: [{ ...pending, status: 'Open', approved_at: new Date(stamp).toISOString() }, ...data.requests.slice(1)],
     })
     visit()
-    await screen.findByRole('heading', { name: 'Requires your attention' })
-    section('Substitute requests')
+    await screen.findByRole('heading', { name: 'Requires Your Attention' })
+    section('Substitute Requests')
     expect(screen.getByText('Taylor Sample')).toBeTruthy()
-    expect(screen.getByText('Historical requests').parentElement.open).toBe(false)
+    expect(screen.getByText('Historical Requests').parentElement.open).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Approve request' }))
     expect(screen.getByText(/begins the 12-hour free-agent priority period/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }))
     expect(await screen.findByText('No substitute requests need approval.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Open requests 2' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Open Requests 2' })).toBeTruthy()
     expect(screen.getByText(/Free-agent priority until/)).toBeTruthy()
     expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith('authorize_substitute_request', { p_request_id: 21 })
   })

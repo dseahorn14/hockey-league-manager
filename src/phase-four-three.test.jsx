@@ -142,7 +142,7 @@ describe('commissioner player and roster operations', () => {
   it('retrieves authorized email and preserves position when editing players with recorded games', async () => {
     mount(<RosterAdmin account={admin} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Dana Fixture' }))
-    await screen.findByRole('heading', { name: 'Edit player' })
+    await screen.findByRole('heading', { name: 'Edit Player' })
     expect(screen.getByLabelText('Email address').value).toBe('fixture@example.invalid')
     expect(screen.getByLabelText('Player position').disabled).toBe(true)
     change('First name', 'Dane')
@@ -160,7 +160,7 @@ describe('commissioner player and roster operations', () => {
     ['Add roster member', 'add_roster_member', { p_player_id: 13, p_joined_date: '2026-12-03' }],
   ])('confirms %s and calls the secured roster RPC', async (button, rpc, args) => {
     mount(<RosterAdmin account={admin} />)
-    await screen.findByRole('heading', { name: 'Active roster' })
+    await screen.findByRole('heading', { name: 'Active Roster' })
     if (button === 'Assign captain') change('New captain', '11')
     if (button === 'Add roster member') {
       change('Eligible player', '13'); change('Joining date', '2026-12-03')
@@ -182,13 +182,13 @@ describe('commissioner player and roster operations', () => {
 describe('teams, seasons, and scheduling', () => {
   it('creates and edits shared team identities', async () => {
     mount(<TeamSeasonAdmin account={admin} />)
-    const edit = (await screen.findByRole('heading', { name: 'Edit team identity' })).closest('form')
-    const create = screen.getByRole('heading', { name: 'Create team' }).closest('form')
+    const edit = (await screen.findByRole('heading', { name: 'Edit Team Identity' })).closest('form')
+    const create = screen.getByRole('heading', { name: 'Create Team' }).closest('form')
     change('Team name', 'Foxes', within(create))
     click('Create team', within(create))
     await expectRpc('create_team', { p_team_name: 'Foxes', p_team_color: '#2563eb' })
     await screen.findByText('Team created.')
-    const currentEdit = (await screen.findByRole('heading', { name: 'Edit team identity' })).closest('form')
+    const currentEdit = (await screen.findByRole('heading', { name: 'Edit Team Identity' })).closest('form')
     expect(edit).toBeTruthy()
     change('Team name', 'Bright Comets', within(currentEdit))
     click('Save team identity', within(currentEdit))
@@ -197,7 +197,7 @@ describe('teams, seasons, and scheduling', () => {
 
   it('creates a season from explicit dates', async () => {
     mount(<TeamSeasonAdmin account={admin} />)
-    await screen.findByRole('heading', { name: 'Create season' })
+    await screen.findByRole('heading', { name: 'Create Season' })
     change('Season name', 'Fall')
     change('Season year', '2098')
     change('Start date', '2098-09-01')
@@ -237,8 +237,8 @@ describe('teams, seasons, and scheduling', () => {
 
   it('confirms cancellation of an eligible scheduled game', async () => {
     mount(<SchedulingAdmin account={admin} />)
-    await screen.findByLabelText('Manage an existing game')
-    change('Manage an existing game', '7')
+    await screen.findByLabelText('Manage an Existing Game')
+    change('Manage an Existing Game', '7')
     click('Cancel game')
     expect(screen.getByText(/affects its associated substitute requests/)).toBeTruthy()
     click('Confirm')
@@ -267,7 +267,7 @@ describe('score, statistics, and reports', () => {
     supabase.rpc.mockResolvedValueOnce({}).mockResolvedValueOnce({ error: { message: 'Player conflict' }, status: 400 })
       .mockResolvedValueOnce({})
     mount(<GameEditor account={captain} game={game} />)
-    expect(screen.queryByLabelText('Statistics team')).toBeNull()
+    expect(screen.queryByLabelText('Statistics Team')).toBeNull()
     const skater = (await screen.findByText('Dana Fixture', { selector: 'summary' })).closest('details')
     const goalie = screen.getByText('Rin Fixture', { selector: 'summary' }).closest('details')
     skater.open = true; goalie.open = true
@@ -318,7 +318,7 @@ describe('score, statistics, and reports', () => {
       games: [{ ...game, status: 'Scheduled', home_score: null, away_score: null }] })
       .mockResolvedValue({ teams: [home, away], rinks: [], standings: [], games: [game] })
     mount(<SchedulingAdmin account={admin} initialGame={game} />)
-    await screen.findByRole('heading', { name: 'Record final score' })
+    await screen.findByRole('heading', { name: 'Record Final Score' })
     change('Home score', '2')
     change('Away score', '1')
     click('Review final score')
@@ -460,7 +460,7 @@ describe('date-entry regression coverage', () => {
 
   it('keeps season details while a year or date range is invalid', async () => {
     mount(<TeamSeasonAdmin account={admin} />)
-    const create = within((await screen.findByRole('heading', { name: 'Create season' })).closest('form'))
+    const create = within((await screen.findByRole('heading', { name: 'Create Season' })).closest('form'))
     change('League name', 'Fixture league', create)
     change('Season year', '10000', create)
     change('Start date', '2098-12-01', create)

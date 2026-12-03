@@ -42,7 +42,7 @@ function PlayerForm({ account, player, email = '', historical = false, onSaved }
     if (success) onSaved()
   }
   return <form className="card panel" onSubmit={event => { event.preventDefault(); setConfirm(true) }}>
-    <h3>{player ? 'Edit player' : 'Create player'}</h3>
+    <h3>{player ? 'Edit Player' : 'Create Player'}</h3>
     <fieldset className="admin-fields" disabled={pending || confirm}>
       <InputField label="First name" value={draft.first} required onChange={event => field('first', event.target.value)} />
       <InputField label="Last name" value={draft.last} required onChange={event => field('last', event.target.value)} />
@@ -96,7 +96,7 @@ function PlayerDirectory({ account, data }) {
   const index = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1))
   function change(key, value) { setFilters({ ...filters, [key]: value }); setPage(0) }
   return <section className="section">
-    <h2>Player directory</h2>
+    <h2>Player Directory</h2>
     <p className="report-footnote">Player records are separate from Supabase login accounts.</p>
     <div className="actions"><button type="button" className="secondary" onClick={() => setEditor('new')}>New player</button>
       {editor != null && <button type="button" className="secondary" onClick={() => setEditor(null)}>Close player form</button>}</div>
@@ -117,7 +117,7 @@ function PlayerDirectory({ account, data }) {
         <option value="name">Name A–Z</option><option value="reverse">Name Z–A</option><option value="id">Player ID</option>
       </SelectField>
     </div>
-    {!rows.length ? <p>No matching players.</p> : <TableRegion label="Player directory">
+    {!rows.length ? <p>No matching players.</p> : <TableRegion label="Player Directory">
       <table className="report-table"><thead><tr>{['Name', 'Player ID', 'Position', 'Team / free-agent status', 'Email', 'Actions'].map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{rows.slice(index * pageSize, (index + 1) * pageSize).map(player => <tr key={player.player_id}>
           <th scope="row">{name(player)}</th><td>{player.player_id}</td><td>{player.position}</td>
@@ -159,12 +159,12 @@ function TeamRoster({ account, season, data, team }) {
     return adminMutation(account, rpc, { p_team_season_id: id, ...args })
   }
   return <section className="card panel">
-    <h3>{team.team?.team_name ?? 'Team roster'} · {seasonName(season)}</h3>
+    <h3>{team.team?.team_name ?? 'Team Roster'} · {seasonName(season)}</h3>
     <p>Captain {name(byId.get(team.captain_id))} · {15 - capacity.Skater}/15 skaters · {1 - capacity.Goalie}/1 goalie</p>
     <p>Remaining capacity {Math.max(0, capacity.Skater)} skater · {Math.max(0, capacity.Goalie)} goalie</p>
     {!editable && <p>This roster is read-only.</p>}
     {[true, false].map(status => <div key={String(status)} className="section">
-      <h4>{status ? 'Active roster' : 'Inactive memberships'}</h4>
+      <h4>{status ? 'Active Roster' : 'Inactive Memberships'}</h4>
       <ul className="records">{existing.filter(row => row.active === status).map(row =>
         <li key={row.player_id}><div><strong>{name(byId.get(row.player_id))}</strong>{row.player_id === team.captain_id && ' · Captain'}
           <p>{byId.get(row.player_id)?.position ?? 'Position unavailable'} · Joined {row.joined_date ?? '—'}</p></div>

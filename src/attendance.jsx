@@ -14,7 +14,7 @@ export function AttendanceSummary({ data, account, compact = false }) {
   const confirmed = groups.In.length
   const expected = confirmed + groups['No Response'].length
   return <section className="section">
-    <h3>Team attendance</h3>
+    <h3>{compact ? 'Team Attendance' : 'Team attendance'}</h3>
     {!compact && <div className="attendance-counts">
       <div><strong>{confirmed}</strong> Confirmed in</div>
       <div><strong>{expected}</strong> Expected roster attendance</div>
