@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, CalendarDays, ClipboardList, MapPin, Trophy, Users } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ClipboardList, Trophy, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { loadDashboard } from './data'
 import { StateCard } from './auth'
-import { gameTime } from './league'
+import { GameWhenWhere } from './game-when-where'
 import { Attendance } from './attendance'
 import { RegistrationSummary } from './registration'
 import { usePlayerActions } from './player-actions'
@@ -54,8 +54,7 @@ function TeamOverview({ account, data }) {
           <span><i className="team-color" style={{ backgroundColor: opponent?.team_color }} />{opponent?.team_name ?? 'Opponent unavailable'}</span>
         </p>
         <div className="game-details">
-          <span><CalendarDays size={17} />{gameTime(next.start_time)}</span>
-          <span><MapPin size={17} />{rink?.name ?? 'Rink unavailable'}</span>
+          <GameWhenWhere startTime={next.start_time} rink={rink?.name} />
           <span><ClipboardList size={17} />Attendance <b>{attendance?.response ?? 'No Response'}</b></span>
         </div>
         <AttendanceDetails account={account} game={next} />
@@ -75,7 +74,7 @@ function PreviewGame({ game, request, distinguish }) {
       <strong>{team ?? 'Team unavailable'} <span>vs</span> {opponent ?? 'Opponent unavailable'}</strong>
       {request && <span>{request.position_needed ?? 'Position unavailable'}{request.teamSide && team ? ' needed by ' + team : ''}{distinguish && ' · Request #' + request.request_id}</span>}
     </div>
-    <div><span>{gameTime(game.start_time)}</span><span>{game.rink_name ?? 'Rink unavailable'}</span></div>
+    <GameWhenWhere startTime={game.start_time} rink={game.rink_name} />
   </li>
 }
 

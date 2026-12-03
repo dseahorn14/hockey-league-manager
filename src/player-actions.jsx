@@ -69,7 +69,7 @@ export function ConfirmAction({ title, children, onConfirm, onClose, pending, la
 }
 
 export function StatusBadge({ value }) {
-  const tone = ['In', 'Approved', 'Filled'].includes(value) ? 'positive'
+  const tone = ['In', 'Approved', 'Filled', 'Confirmed'].includes(value) ? 'positive'
     : ['Out', 'Rejected', 'Canceled'].includes(value) ? 'negative'
       : ['Open', 'Pending'].includes(value) ? 'active' : 'neutral'
   return <span className={'status-label player-status ' + tone}>{value}</span>

@@ -1,6 +1,6 @@
 import { useCallback, useId, useState } from 'react'
-import { CalendarDays, ChevronDown, MapPin } from 'lucide-react'
-import { gameTime } from './league'
+import { ChevronDown } from 'lucide-react'
+import { GameWhenWhere } from './game-when-where'
 import { loadGameParticipation, loadSchedule } from './report-data'
 import { scheduleGroups, scoreResult } from './reports'
 import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
@@ -33,8 +33,7 @@ function GameDetails({ game, account, roster }) {
   const load = useCallback(() => loadGameParticipation(game.game_id), [game.game_id])
   const result = useReport(load, game.status === 'Completed')
   return <div className="game-panel">
-    <p>{gameTime(game.start_time)} · {game.rink_name ?? 'Rink unavailable'}</p>
-    {game.rink_address && <p>{game.rink_address}</p>}
+    <p>{game.rink_address ?? 'Rink address unavailable.'}</p>
     {account && <Attendance account={account} game={game} roster={roster} />}
     {game.status === 'Completed' && <ReportState result={result} subject="game statistics">
       {result.data && <>
@@ -55,8 +54,7 @@ export function GameCard({ game, expanded, onToggle, account, roster }) {
   return <article className="card schedule-game">
     <div className="game-card-main">
       <div className="game-meta">
-        <span><CalendarDays size={16} /><time dateTime={game.start_time}>{gameTime(game.start_time, { full: true })}</time></span>
-        <span><MapPin size={16} />{game.rink_name ?? 'Rink unavailable'}</span>
+        <GameWhenWhere startTime={game.start_time} rink={game.rink_name} />
       </div>
       <div className="report-matchup">
         {['home', 'away'].map(side => <div key={side} className={result?.winner === side ? 'winning-team' : undefined}>

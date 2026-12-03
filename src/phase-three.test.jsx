@@ -274,7 +274,7 @@ describe('Phase 3.1 player experience', () => {
     await screen.findByRole('heading', { name: 'Upcoming team games' })
     const times = () => [...view.container.querySelectorAll('.game-meta time')].map(node => node.dateTime)
     expect(times()).toEqual([game.start_time, laterGame.start_time, completedGame(24, 9).start_time, completedGame(25, 10).start_time])
-    expect(screen.getAllByText(/2025 at 7:30 PM MST/)).toHaveLength(2)
+    expect(screen.getAllByText('7:30 PM MST')).toHaveLength(2)
     expect(screen.getByText('Games played').nextElementSibling.textContent).toBe('12')
     expect(screen.getAllByRole('button', { name: 'Details & attendance', expanded: false })).toHaveLength(2)
 
@@ -315,7 +315,7 @@ describe('Phase 3.1 player experience', () => {
     const open = (await screen.findByText('Request #77')).closest('article')
     const older = screen.getByText('Request #79').closest('article')
     expect(within(open).getByRole('heading', { name: 'Comets' })).toBeTruthy()
-    expect(within(open).getByText('Opponent').nextElementSibling.textContent).toBe('Owls')
+    expect(within(open).getByText('vs. Owls')).toBeTruthy()
     expect(within(open).getByText(/Exclusive window ends/)).toBeTruthy()
     expect(within(older).getByText('Open to all eligible players')).toBeTruthy()
     expect(within(older).queryByText(/expired/i)).toBeNull()
@@ -369,5 +369,89 @@ describe('Phase 3.1 player experience', () => {
     } else {
       expect(await within(section).findByRole('button', { name: 'Submit application' })).toBeTruthy()
     }
+  })
+})
+
+
+describe('Phase 3.2 roster, games, and assignments', () => {
+  it('places the role markers in the roster row and keeps alphabetical order', async () => {
+    const skater = (player_id, first_name) => ({ player_id, active: true, player: { ...alex, player_id, first_name } })
+    loadMyTeams.mockResolvedValue([team])
+    loadMyTeam.mockResolvedValue({ roster: [skater(30, 'Zoe'), ...roster, skater(32, 'Abby')], games: [] })
+    const view = withActions(<MyTeam account={captain} />)
+    await screen.findByRole('heading', { name: 'Skaters 3 / 15' })
+    const skaters = [...view.container.querySelectorAll('.roster-list:first-of-type li')].slice(0, 3)
+    expect(skaters.map(row => row.querySelector('strong').textContent)).toEqual(['Abby Shaw', 'Alex Shaw', 'Zoe Shaw'])
+    expect([...skaters[1].children].map(node => node.className)).toEqual(['', 'roster-marker', 'roster-marker'])
+    expect(within(skaters[1]).getByText('Captain')).toBeTruthy()
+    expect(within(skaters[1]).getByText('You')).toBeTruthy()
+  })
+
+  it('renders a read-only postseason placeholder at the end and replaces it with a real postseason game', async () => {
+    const historical = { season_id: 2, name: 'Fall', year: 2025 }
+    const account = { ...captain, season: { ...captain.season, seasons: [season, historical] } }
+    const postseason = { ...game, game_id: 57, game_type: 'Postseason',
+      start_time: new Date(Date.parse(game.start_time) + hour).toISOString() }
+    loadMyTeams.mockResolvedValue([team])
+    loadMyTeam.mockResolvedValueOnce({ roster, games: [game] })
+      .mockResolvedValueOnce({ roster, games: [] })
+      .mockResolvedValueOnce({ roster, games: [game, postseason] })
+    withActions(<MyTeam account={account} />)
+    const placeholder = await screen.findByRole('article', { name: 'Postseason matchup pending' })
+    expect(placeholder.previousElementSibling.querySelector('time').dateTime).toBe(game.start_time)
+    for (const label of ['Comets', 'Opponent TBD', 'Date TBD', 'Time TBD', 'Rink TBD', 'Postseason',
+      'Awaiting matchup', 'Final regular-season standings determine the matchup.']) {
+      expect(within(placeholder).getByText(label)).toBeTruthy()
+    }
+    expect(within(placeholder).queryByRole('button')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Season'), { target: { value: '2' } })
+    await screen.findByRole('heading', { name: 'Completed team games' })
+    expect(screen.queryByRole('article', { name: 'Postseason matchup pending' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Upcoming team games' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Season'), { target: { value: '1' } })
+    expect(await screen.findByText('Postseason')).toBeTruthy()
+    expect(screen.queryByRole('article', { name: 'Postseason matchup pending' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Details & attendance' })).toHaveLength(2)
+    expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it('uses three distinct lines for date, Mountain Time and rink on a collapsed card', async () => {
+    loadMyTeams.mockResolvedValue([team])
+    loadMyTeam.mockResolvedValue({ roster, games: [{ ...game, start_time: '2026-12-06T06:00:00Z', status: 'Completed' }] })
+    const view = withActions(<MyTeam account={captain} />)
+    await screen.findByRole('heading', { name: 'Recent completed games' })
+    const meta = view.container.querySelector('.schedule-game:not(.postseason-placeholder) .game-when-where')
+    expect([...meta.querySelectorAll('span')].map(line => line.textContent)).toEqual([
+      'Saturday, December 5, 2026', '11:00 PM MST', 'North Rink',
+    ])
+    expect(meta.closest('article').querySelector('button').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('groups all assignments on the earliest Mountain Time date across UTC midnight', async () => {
+    const item = (request_id, start_time, status = 'Scheduled') => ({ ...assignment, request_id,
+      game: { ...game, start_time, status },
+    })
+    loadSubstituteHub.mockResolvedValue({ requests: [], teamRequests: [], assignments: [
+      item(90, '2026-01-09T06:00:00Z', 'Completed'),
+      item(93, '2099-01-09T07:00:00Z'),
+      item(92, '2099-01-09T06:00:00Z'),
+      item(91, '2099-01-08T23:00:00Z'),
+    ] })
+    withActions(<SubstituteHub account={agent} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'My confirmed assignments' }))
+    const next = within(screen.getByRole('heading', { name: 'Next game day' }).parentElement)
+    expect(next.getAllByText(/Request #/).map(node => node.textContent)).toEqual(['Request #91', 'Request #92'])
+    expect(next.getAllByText('Confirmed')).toHaveLength(2)
+    expect(next.getAllByRole('article').every(card => card.classList.contains('substitute-next'))).toBe(true)
+    const later = within(screen.getByRole('heading', { name: 'Later assignments' }).parentElement)
+    expect(later.getByText('Request #93')).toBeTruthy()
+    expect(later.getByRole('article').classList.contains('substitute-compact')).toBe(true)
+    const past = screen.getByText('Past assignments').parentElement
+    expect(past.open).toBe(false)
+    expect(within(past).getByText('1', { selector: '.pill' })).toBeTruthy()
+    past.open = true
+    expect(within(past).getByText('Completed')).toBeTruthy()
+    expect(within(past).queryByText('Filled')).toBeNull()
+    expect(within(past).queryByRole('button', { name: 'Cancel assignment' })).toBeNull()
   })
 })

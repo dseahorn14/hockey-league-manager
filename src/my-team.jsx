@@ -6,6 +6,7 @@ import { usePlayerActions } from './player-actions'
 import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
 import { formatNumber } from './reports'
 import { GameCard } from './schedule'
+import { GameWhenWhere } from './game-when-where'
 
 function Roster({ roster, captainId, playerId, historical }) {
   const groups = [['Skaters', 'Skater', 15], ['Goalies', 'Goalie', 1], ['Position unavailable', null, null]]
@@ -21,15 +22,29 @@ function Roster({ roster, captainId, playerId, historical }) {
         <h3>{title} <small>{members.length}{maximum && ' / ' + maximum}</small></h3>
         {members.length ? <ul className="roster-list" role="list">{members.map(row =>
           <li key={row.player_id}>
-            <strong>{playerName(row.player) || 'Player name unavailable'}</strong>
-            <div className="roster-tags">
-              {row.player_id === captainId && <span className="pill">Captain</span>}
-              {row.player_id === playerId && <span className="pill">You</span>}
-            </div>
+            <strong title={playerName(row.player) || undefined}>{playerName(row.player) || 'Player name unavailable'}</strong>
+            {row.player_id === captainId && <span className="roster-marker" title="Captain">
+              <span aria-hidden="true">C</span><span className="sr-only">Captain</span>
+            </span>}
+            {row.player_id === playerId && <span className="roster-marker">You</span>}
           </li>)}</ul> : <p>No players visible.</p>}
       </div>
     })}
   </section>
+}
+
+function PostseasonPlaceholder({ team }) {
+  return <article className="card schedule-game postseason-placeholder" aria-label="Postseason matchup pending">
+    <div className="game-card-main">
+      <div className="game-meta"><GameWhenWhere pending /></div>
+      <div className="report-matchup">
+        <strong><TeamLabel name={team.team?.team_name} color={team.team?.team_color} /></strong>
+        <p>Opponent TBD</p>
+      </div>
+      <div className="game-state"><span className="status-label">Awaiting matchup</span><span>Postseason</span></div>
+    </div>
+    <p className="postseason-note">Final regular-season standings determine the matchup.</p>
+  </article>
 }
 
 function TeamDetails({ team, season, account }) {
@@ -42,6 +57,7 @@ function TeamDetails({ team, season, account }) {
   const historical = season.season_id !== account.season.active?.season_id
   const ordered = [...games].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time) || a.game_id - b.game_id)
   const upcoming = ordered.filter(game => isUpcoming(game, now ?? Date.now()))
+  const hasPostseason = games.some(game => game.game_type === 'Postseason')
   const completed = ordered.filter(game => game.status === 'Completed')
   const results = historical ? completed : completed.slice(-5)
   function gameCard(game) {
@@ -64,7 +80,9 @@ function TeamDetails({ team, season, account }) {
     <Roster roster={roster} playerId={account.playerId} captainId={team.captain_id} historical={historical} />
     {!historical && <section className="section">
       <h2>Upcoming team games</h2>
-      {upcoming.length ? upcoming.map(gameCard) : <p>No upcoming team games.</p>}
+      {upcoming.map(gameCard)}
+      {!hasPostseason && <PostseasonPlaceholder team={team} />}
+      {hasPostseason && !upcoming.length && <p>No upcoming team games.</p>}
     </section>}
     <section className="section">
       <h2>{historical ? 'Completed team games' : 'Recent completed games'}</h2>

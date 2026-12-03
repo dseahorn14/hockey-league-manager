@@ -80,6 +80,18 @@ Attendance separates confirmed In, expected roster attendance, and confirmed sub
 2. Open attendance on an authorized upcoming game. Check the saved response, the separate counts for confirmed and expected attendance, the player labels, and any visible replacement names.
 3. In Substitute Hub, check the priority label before and after the exclusive window with existing requests. Expand both history lists and confirm cancellation is offered only on your upcoming assignments. Confirm that registration is visible near the top for eligible or pending applicants and compact for approved players. Use the existing pending application for a read-only status check.
 
+## Phase 3.2 player experience
+
+My Team uses single-row roster cards with inline captain and player markers. Game cards show the date, Mountain Time, and rink on separate lines. Current-season teams with no postseason game record show an awaiting-matchup card at the end of Upcoming team games. Final regular-season standings determine the matchup. Historical teams never show the card.
+
+Substitute cards use the requesting team's color when visible and list the opponent below the heading. Confirmed assignments on the earliest upcoming Mountain Time date appear together under Next game day. Later assignments use compact cards, and past assignments appear in a collapsed list with a count. Confirmed and Completed are display labels for personal assignments.
+
+### Manual checks for Phase 3.2
+
+1. At desktop and phone widths in both themes, confirm roster cards stay compact when the captain is also the signed-in player. Check that collapsed My Team, Schedule, and Substitute Hub cards keep the time and time-zone abbreviation on the same line.
+2. On a current-season team awaiting its postseason matchup, confirm the placeholder appears last and offers no controls. Compare with a team that already has a postseason game and browse a historical season to confirm the card is absent.
+3. In Substitute Hub, check that assignments on the next Mountain Time day are shown together in time order. Confirm later assignments are separate, the past list starts collapsed with the correct count, and cancellation remains available only for eligible upcoming assignments.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.
