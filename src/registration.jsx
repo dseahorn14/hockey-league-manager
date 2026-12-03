@@ -19,11 +19,17 @@ export function useRegistration(account) {
   return useReport(load, id != null && account.playerId != null, revision)
 }
 
-export function Registration({ account, result, compact = false }) {
+export function Registration({ account, result, compact = false, condensed = false }) {
   const active = account.season.active
   const { pending, run } = usePlayerActions()
   if (account.playerId == null) return null
   const data = result.data
+  if (condensed && data?.approval_status === 'Approved') return <section className="card panel registration-approved"
+    aria-label="Free agent registration">
+    <div className="actions"><strong>Free agent registration</strong><StatusBadge value="Approved" /></div>
+    <p>{[seasonName(active), data.registration_date && 'Applied ' + formatDate(data.registration_date),
+      data.approval_date && 'Approved ' + formatDate(data.approval_date)].filter(Boolean).join(' · ')}</p>
+  </section>
   return <section className={compact ? 'section' : 'card panel'} aria-label="Free agent registration">
     {!compact && <h2>Free agent registration</h2>}
     {active ? <ReportState result={result} subject="free agent registration">

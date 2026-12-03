@@ -1,6 +1,6 @@
 import { useCallback, useId, useState } from 'react'
 import { CalendarDays, ChevronDown, MapPin } from 'lucide-react'
-import { gameTime, zone } from './league'
+import { gameTime } from './league'
 import { loadGameParticipation, loadSchedule } from './report-data'
 import { scheduleGroups, scoreResult } from './reports'
 import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from './report-ui'
@@ -12,9 +12,6 @@ import { usePlayerActions } from './player-actions'
 
 const gameDate = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'full', timeZone: 'UTC',
-})
-const startTime = new Intl.DateTimeFormat('en-US', {
-  hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: zone,
 })
 const scheduleStatuses = ['Upcoming', 'Completed', 'Canceled', 'All']
 
@@ -58,7 +55,7 @@ export function GameCard({ game, expanded, onToggle, account, roster }) {
   return <article className="card schedule-game">
     <div className="game-card-main">
       <div className="game-meta">
-        <span><CalendarDays size={16} />{startTime.format(new Date(game.start_time))}</span>
+        <span><CalendarDays size={16} /><time dateTime={game.start_time}>{gameTime(game.start_time, { full: true })}</time></span>
         <span><MapPin size={16} />{game.rink_name ?? 'Rink unavailable'}</span>
       </div>
       <div className="report-matchup">

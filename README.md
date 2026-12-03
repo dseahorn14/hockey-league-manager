@@ -68,6 +68,18 @@ Use provisioned test accounts and league-approved test fixtures. The automated t
 4. As an unrostered linked player with an eligible season and no application, submit once and verify Pending status across Substitute Hub, My Profile, and Home. Verify a rejected application offers no reapplication.
 5. Check that the captain can see team request statuses, the commissioner still sees the existing dashboard, and an unlinked account cannot open player routes.
 
+## Phase 3.1 player experience
+
+My Team uses a scorecard and responsive roster grid that separate skaters from goalies. Collapsed game cards show the full date and start time in Mountain Time. The five most recent current-season results and all visible historical results display oldest first. Historical team views stay read-only.
+
+Attendance separates confirmed In, expected roster attendance, and confirmed substitutes. The Substitute Hub places registration above requests for eligible players, labels the requesting team and opponent separately, and puts upcoming assignments and team requests ahead of collapsible history. Names and requesting teams are shown when visible under existing permissions.
+
+### Manual checks for Phase 3.1
+
+1. Open My Team with a rostered test account at desktop and phone widths in both themes. Check roster counts and captain/player labels, date visibility before expanding, and chronological order. Select a historical season and check that all completed games remain available and the upcoming section disappears.
+2. Open attendance on an authorized upcoming game. Check the saved response, the separate counts for confirmed and expected attendance, the player labels, and any visible replacement names.
+3. In Substitute Hub, check the priority label before and after the exclusive window with existing requests. Expand both history lists and confirm cancellation is offered only on your upcoming assignments. Confirm that registration is visible near the top for eligible or pending applicants and compact for approved players. Use the existing pending application for a read-only status check.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.

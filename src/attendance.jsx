@@ -6,23 +6,43 @@ import { attendanceGroups, attendanceResponses, canEditAttendance, hour } from '
 import { ConfirmAction, StatusBadge, usePlayerActions } from './player-actions'
 import { ReportState, useReport } from './report-ui'
 
-function AttendanceSummary({ data }) {
+const responseTones = { In: 'positive', Out: 'negative', 'No Response': 'neutral' }
+const nameOf = row => playerName(row.player) || 'Player name unavailable'
+
+function AttendanceSummary({ data, account }) {
   const groups = attendanceGroups(data.roster, data.attendance)
-  return <div className="section">
-    <div className="columns attendance-columns">
+  const confirmed = groups.In.length
+  const expected = confirmed + groups['No Response'].length
+  return <section className="section">
+    <h3>Team attendance</h3>
+    <div className="attendance-counts">
+      <div><strong>{confirmed}</strong> Confirmed in</div>
+      <div><strong>{expected}</strong> Expected roster attendance</div>
+      <div><strong>{data.substitutes.length}</strong> Confirmed substitutes</div>
+    </div>
+    <div className="attendance-columns">
       {attendanceResponses.map(response => <div key={response} className="attendance-group">
-        <div className="actions"><StatusBadge value={response} /><strong>{groups[response].length}</strong></div>
-        {groups[response].length ? <ul className="plain-list">{groups[response].map(row =>
-          <li key={row.player_id}>{playerName(row.player) || 'Player name unavailable'}</li>)}</ul> : <p>None visible</p>}
+        <h4 className="actions"><StatusBadge value={response} />{' '}<strong>{groups[response].length}</strong></h4>
+        {groups[response].length ? <ul className="attendance-list" role="list">
+          {groups[response].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(row =>
+            <li key={row.player_id}><span>{nameOf(row)}</span>
+              <small>{[
+                row.player?.position === 'Goalie' && 'Goalie',
+                row.player_id === account.team?.captain_id && 'Captain',
+                row.player_id === account.playerId && 'You',
+              ].filter(Boolean).join(' · ')}</small></li>)}
+        </ul> : <p>None visible</p>}
       </div>)}
     </div>
-    <p className="report-footnote">Active roster only, based on visible responses. No Response counts as expected attendance and is separate from confirmed In.</p>
-    <div><strong>Confirmed substitutes</strong>
-      {data.substitutes.length ? <ul className="plain-list">{data.substitutes.map(row => <li key={row.request_id}>
-        {playerName(row.player) || 'Name unavailable'} · {row.position_needed ?? 'Position unavailable'}</li>)}</ul>
+    <p className="report-footnote">Expected roster attendance includes In and No Response. Confirmed substitutes are counted separately.</p>
+    <div className="attendance-substitutes"><strong>Substitute details</strong>
+      {data.substitutes.length ? <ul className="attendance-list" role="list">{data.substitutes.map(row => <li key={row.request_id}>
+        <span>{playerName(row.player) || 'Name unavailable'} · {row.position_needed ?? 'Position unavailable'}</span>
+        {row.absentPlayer && <small>Replacing {playerName(row.absentPlayer)}</small>}</li>)}</ul>
         : <p>No confirmed substitutes are visible.</p>}
+      {data.namesError && <p className="error" role="status">Some substitute names are unavailable. {data.namesError}</p>}
     </div>
-  </div>
+  </section>
 }
 
 function AttendanceForm({ account, game, data }) {
@@ -43,10 +63,10 @@ function AttendanceForm({ account, game, data }) {
     if (changed) close()
   }
   return <div className="section">
-    <div className="actions"><strong>Your attendance</strong><StatusBadge value={current} /></div>
+    <div className="actions"><strong>Your saved response</strong><StatusBadge value={current} /></div>
     {data.ownRequest && <div className="actions"><span>Your substitute request</span><StatusBadge value={data.ownRequest.status} /></div>}
     <div className="actions">
-      {attendanceResponses.map(response => <button key={response} type="button" className="secondary"
+      {attendanceResponses.map(response => <button key={response} type="button" className={'secondary attendance-choice ' + responseTones[response]}
         ref={response === 'Out' ? outButton : undefined}
         aria-pressed={response === current} disabled={pending || !run || response === current || (filled && response !== 'Out')}
         onClick={() => response === 'Out' ? setConfirmOut(true) : update(response)}>{response}</button>)}
@@ -75,7 +95,7 @@ export function Attendance({ account, game, roster }) {
   return <ReportState result={result} subject="team attendance">
     {result.data && <div className="section attendance-panel">
       <AttendanceForm account={account} game={game} data={result.data} />
-      <AttendanceSummary data={result.data} />
+      <AttendanceSummary data={result.data} account={account} />
     </div>}
   </ReportState>
 }

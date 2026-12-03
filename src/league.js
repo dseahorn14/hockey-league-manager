@@ -8,9 +8,10 @@ export function denverDate(date = new Date()) {
   return [get('year'), get('month'), get('day')].join('-')
 }
 
-export function gameTime(value) {
+export function gameTime(value, { full = false } = {}) {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: zone, weekday: 'short', month: 'short', day: 'numeric',
+    timeZone: zone, weekday: full ? 'long' : 'short', month: full ? 'long' : 'short', day: 'numeric',
+    year: full ? 'numeric' : undefined,
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
   }).format(new Date(value))
 }

@@ -5,11 +5,15 @@ import { gameIncludesTeam, scheduleFields } from './reports'
 const publicPlayer = 'player_id,first_name,last_name,position'
 const requestFields = 'request_id,game_id,status,position_needed,approved_at,absent_player_id,substitute_player_id'
 
-async function withPlayers(rows, id = 'player_id') {
-  const ids = [...new Set(rows.map(row => row[id]).filter(value => value != null))]
+async function visiblePlayers(playerIds) {
+  const ids = [...new Set(playerIds.filter(value => value != null))]
   const players = ids.length ? await readPages(() => supabase.from('player').select(publicPlayer, { count: 'exact' })
     .in('player_id', ids).order('player_id')) : []
-  const byId = new Map(players.map(player => [player.player_id, player]))
+  return new Map(players.map(player => [player.player_id, player]))
+}
+
+async function withPlayers(rows, id = 'player_id') {
+  const byId = await visiblePlayers(rows.map(row => row[id]))
   return rows.map(row => ({ ...row, player: byId.get(row[id]) }))
 }
 
@@ -30,7 +34,7 @@ export async function loadMyTeam(team, seasonId) {
   const id = team.team_season_id
   const [roster, standing, games, captain] = await Promise.all([
     loadActiveRoster(id),
-    read(supabase.from('season_standings').select('standing_rank,wins,losses,ties,points')
+    read(supabase.from('season_standings').select('standing_rank,games_played,wins,losses,ties,points')
       .eq('season_id', seasonId).eq('team_season_id', id).maybeSingle()),
     readPages(() => scheduleQuery(seasonId)
       .or('home_team_season_id.eq.' + id + ',away_team_season_id.eq.' + id).order('start_time').order('game_id')),
@@ -51,11 +55,16 @@ export async function loadAttendance(gameId, teamId, playerId, knownRoster) {
       .eq('game_id', gameId).in('player_id', visibleIds).order('player_id')),
     readPages(() => requestsForGame(gameId)),
   ])
-  const substitutes = await withPlayers(requests.filter(request => request.status === 'Filled' &&
-    activeIds.has(request.absent_player_id)), 'substitute_player_id')
+  const filled = requests.filter(request => request.status === 'Filled' && activeIds.has(request.absent_player_id))
+  const names = await visiblePlayers(filled.map(row => row.substitute_player_id))
+    .then(data => ({ data }), error => ({ error: error.message }))
+  const rosterById = new Map(roster.map(row => [row.player_id, row.player]))
+  const substitutes = filled.map(row => ({ ...row,
+    player: names.data?.get(row.substitute_player_id), absentPlayer: rosterById.get(row.absent_player_id),
+  }))
   const ownRequests = requests.filter(request => request.absent_player_id === playerId).reverse()
   const ownRequest = ownRequests.find(request => ['Pending', 'Open', 'Filled'].includes(request.status)) ?? ownRequests[0]
-  return { roster, attendance, substitutes, ownRequest }
+  return { roster, attendance, substitutes, ownRequest, namesError: names.error }
 }
 
 export async function loadSubstituteHub(seasonId, account) {
@@ -99,10 +108,16 @@ export async function loadSubstituteHub(seasonId, account) {
     const teamId = matched.length === 1 ? matched[0].team_season_id : confirmedOwnTeam ? ownTeam : null
     return { ...row, game, teamId, teamSide: teamId == null ? null : teamId === game.home_team_season_id ? 'home' : 'away' }
   }).sort((a, b) => Date.parse(a.game.start_time) - Date.parse(b.game.start_time) || a.request_id - b.request_id)
+  const teamRequests = requests.filter(row => row.teamId != null && row.teamId === account.team?.team_season_id)
+  const names = await visiblePlayers(teamRequests.flatMap(row => [row.absent_player_id, row.substitute_player_id]))
+    .then(data => ({ data }), error => ({ error: error.message }))
   return {
     requests: requests.filter(row => row.status === 'Open' && visibleIds.has(row.request_id)),
     assignments: requests.filter(row => account.playerId != null && row.substitute_player_id === account.playerId && row.status === 'Filled'),
-    teamRequests: requests.filter(row => row.teamId != null && row.teamId === account.team?.team_season_id),
+    teamRequests: teamRequests.map(row => ({ ...row,
+      absentPlayer: names.data?.get(row.absent_player_id), substitutePlayer: names.data?.get(row.substitute_player_id),
+    })),
+    teamNamesError: names.error,
   }
 }
 

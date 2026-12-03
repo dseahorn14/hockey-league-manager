@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameTime } from './league'
+import { playerName } from './dashboard'
 import { cancelSubstitute, claimSubstitute, loadSubstituteHub } from './player-data'
 import { claimBlock, filterOpenings, hour, isUpcoming, priorityEnds } from './player-rules'
 import { ConfirmAction, StatusBadge, usePlayerActions } from './player-actions'
@@ -51,7 +52,7 @@ function OpeningFilters({ requests, filters, setFilters, reset }) {
   </div>
 }
 
-function RequestCard({ request, kind, account, assignments, refreshing }) {
+function RequestCard({ request, kind, account, assignments, refreshing, historical = false }) {
   const { pending, run, now } = usePlayerActions()
   const [confirm, setConfirm] = useState(false)
   const actionButton = useRef(null)
@@ -60,7 +61,7 @@ function RequestCard({ request, kind, account, assignments, refreshing }) {
   const stamp = now ?? Date.now()
   const priority = priorityEnds(request)
   const opening = kind === 'openings'
-  const cancelable = kind === 'assignments' && account.playerId != null &&
+  const cancelable = !historical && kind === 'assignments' && account.playerId != null &&
     request.substitute_player_id === account.playerId && request.status === 'Filled' && isUpcoming(game, stamp)
   const reason = opening ? claimBlock(account, request, assignments, stamp) : null
   const action = opening ? 'Claim opening' : 'Cancel assignment'
@@ -78,22 +79,37 @@ function RequestCard({ request, kind, account, assignments, refreshing }) {
     }, opening ? 'Substitute assignment confirmed.' : 'Substitute assignment canceled.')
     if (saved) close()
   }
-  return <article className="card panel substitute-card">
+  const ownRequest = kind === 'team' && account.playerId != null && request.absent_player_id === account.playerId
+  return <article className={'card panel substitute-card' + (historical ? ' substitute-history-card' : '')}>
     <div className="substitute-card-header">
-      <div><h3>{team ? team + ' vs ' + (opponent ?? 'Opponent unavailable') : matchup}</h3>
-        <p>{gameTime(game.start_time)} · {rink}</p></div>
-      <StatusBadge value={request.status} />
+      <div>
+        <p className="report-footnote">Requesting team</p>
+        <h3>{team ?? 'Team unavailable'}</h3>
+      </div>
+      <div className="actions"><StatusBadge value={request.status} />
+        {historical && <StatusBadge value={game.status} />}
+        {ownRequest && <span className="pill">Your request</span>}
+      </div>
     </div>
-    <div className="actions">
-      <strong>{request.position_needed ?? 'Position unavailable'}</strong>
-      <span className="report-footnote">Request #{request.request_id}</span>
-    </div>
-    {!team && <p className="report-footnote">The requesting side is unavailable in the visible records.</p>}
-    {opening && <p className="report-footnote">
-      {priority == null ? 'Free agent priority timing is unavailable.'
-        : priority > stamp ? 'Free agent priority until ' + gameTime(priority) + '.'
-          : 'Free agent priority ended ' + gameTime(priority) + '.'}
-    </p>}
+    <dl className="request-facts">
+      <div><dt>{team ? 'Opponent' : 'Game matchup'}</dt><dd>{team ? opponent ?? 'Unavailable' : matchup}</dd></div>
+      <div><dt>Game time</dt><dd><time dateTime={game.start_time}>{gameTime(game.start_time, { full: true })}</time></dd></div>
+      <div><dt>Rink</dt><dd>{rink}</dd></div>
+      <div><dt>Position needed</dt><dd>{request.position_needed ?? 'Unavailable'}</dd></div>
+      {kind === 'team' && <>
+        <div><dt>Absent player</dt><dd>{playerName(request.absentPlayer ?? (ownRequest ? account.player : null)) || 'Unavailable'}</dd></div>
+        {request.substitute_player_id != null && <div><dt>Assigned substitute</dt>
+          <dd>{request.substitute_player_id === account.playerId ? 'You' : playerName(request.substitutePlayer) || 'Unavailable'}</dd></div>}
+      </>}
+    </dl>
+    {opening && <div className="request-priority">
+      {priority == null ? <p>Free agent priority timing is unavailable.</p>
+        : priority > stamp ? <>
+          <strong>Free agent priority</strong>
+          <p>Exclusive window ends <time dateTime={new Date(priority).toISOString()}>{gameTime(priority)}</time>.</p>
+        </> : <strong>Open to all eligible players</strong>}
+    </div>}
+    <small className="report-footnote">Request #{request.request_id}</small>
     {reason && <p>{reason}</p>}
     {(opening ? !reason : cancelable) && <div>
       <button type="button" className="secondary" ref={actionButton} onClick={() => setConfirm(true)}
@@ -110,6 +126,34 @@ function RequestCard({ request, kind, account, assignments, refreshing }) {
   </article>
 }
 
+function RequestGroups({ requests, section, stamp, renderCard }) {
+  const isAssignment = section === 'assignments'
+  const ordered = [...requests].sort((a, b) => Date.parse(a.game.start_time) - Date.parse(b.game.start_time) ||
+    a.request_id - b.request_id)
+  const upcoming = []
+  const history = []
+  for (const request of ordered) {
+    const future = isAssignment ? isUpcoming(request.game, stamp)
+      : Date.parse(request.game.start_time) > stamp && request.game.status !== 'Completed'
+    const group = future ? upcoming : history
+    group.push(request)
+  }
+  return <>
+    <section className="section">
+      <h2>{isAssignment ? 'Upcoming assignments' : 'Upcoming requests'}</h2>
+      {upcoming.length ? <div className="substitute-list">{upcoming.map(request => renderCard(request))}</div>
+        : <div className="card panel"><p>{isAssignment
+          ? (history.length ? 'No upcoming assignments.' : 'No confirmed assignments are visible.')
+          : 'No upcoming requests for your team are visible.'}</p></div>}
+    </section>
+    <details className="card panel report-legend substitute-history">
+      <summary>{isAssignment ? 'Past assignments' : 'Historical requests'} <span className="pill">{history.length}</span></summary>
+      {history.length ? <div className="substitute-list">{history.map(request => renderCard(request, true))}</div>
+        : <p>{isAssignment ? 'No past assignments are visible.' : 'No historical requests are visible.'}</p>}
+    </details>
+  </>
+}
+
 function HubLists({ data, account, refresh, refreshing }) {
   const { now, pending } = usePlayerActions()
   const [section, setSection] = useState('openings')
@@ -119,10 +163,9 @@ function HubLists({ data, account, refresh, refreshing }) {
   const openings = data.requests.filter(request => isUpcoming(request.game, stamp))
   const visible = section === 'openings' ? filterOpenings(openings, filters)
     : section === 'assignments' ? data.assignments : data.teamRequests
-  const emptyMessages = {
-    openings: 'No upcoming openings match these filters.',
-    assignments: 'No confirmed assignments are visible.',
-    team: 'No requests for your team are visible.',
+  function renderCard(request, historical = false) {
+    return <RequestCard key={section + '-' + request.request_id} request={request} kind={section} account={account}
+      assignments={data.assignments} refreshing={refreshing} historical={historical} />
   }
   return <section className="section" aria-label="Substitute requests">
     <div className="report-tabs hub-tabs" role="group" aria-label="Request category">
@@ -135,10 +178,12 @@ function HubLists({ data, account, refresh, refreshing }) {
     </>}
     <div className="actions"><strong>{visible.length} {visible.length === 1 ? 'request' : 'requests'}</strong>
       <button type="button" className="secondary" disabled={pending || refreshing} onClick={refresh}>Refresh requests</button></div>
-    {visible.length ? <div className="substitute-list">{visible.map(request =>
-      <RequestCard key={section + '-' + request.request_id} request={request} kind={section} account={account}
-        assignments={data.assignments} refreshing={refreshing} />)}</div>
-      : <div className="card panel"><p>{emptyMessages[section]}</p></div>}
+    {section === 'team' && data.teamNamesError && <p className="error" role="status">
+      Some player names are unavailable. {data.teamNamesError}
+    </p>}
+    {section === 'openings' ? (visible.length ? <div className="substitute-list">{visible.map(request => renderCard(request))}</div>
+      : <div className="card panel"><p>No upcoming openings match these filters.</p></div>)
+      : <RequestGroups requests={visible} section={section} stamp={stamp} renderCard={renderCard} />}
   </section>
 }
 
@@ -157,11 +202,11 @@ export function SubstituteHub({ account }) {
   const effectiveAccount = registration.data !== undefined ? { ...account, registration: registration.data } : account
   return <>
     <div className="page-heading"><h1>Substitute Hub</h1><p>Find openings, manage your assignments, and follow your team’s requests.</p></div>
+    {!account.team && <Registration account={account} result={registration} condensed />}
     {id == null ? <div className="card panel"><p>No season is available to browse.</p></div> : <>
       <ReportState result={result} subject="substitute requests" />
       {displayed && <HubLists data={displayed} account={effectiveAccount} refresh={result.retry ?? (() => {})}
         refreshing={result.pending || Boolean(result.error)} />}
     </>}
-    <Registration account={account} result={registration} />
   </>
 }

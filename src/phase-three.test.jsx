@@ -116,7 +116,7 @@ describe('My Team and attendance', () => {
     })
     withActions(<MyTeam account={captain} />)
     expect(await screen.findByRole('heading', { name: 'Active roster 2' })).toBeTruthy()
-    const own = screen.getByText('Alex Shaw').closest('li')
+    const own = screen.getByText('Alex Shaw', { selector: 'li strong' }).closest('li')
     expect(within(own).getByText('Captain')).toBeTruthy()
     expect(within(own).getByText('You')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Skaters 1 / 15' })).toBeTruthy()
@@ -172,7 +172,7 @@ describe('substitute hub', () => {
       .mockResolvedValueOnce({ requests: [goalieOpening], assignments: [assignment], teamRequests: [] })
       .mockResolvedValueOnce({ requests: [opening, goalieOpening], assignments: [], teamRequests: [] })
     withActions(<SubstituteHub account={agent} />)
-    expect(await screen.findByText(/Free agent priority until/)).toBeTruthy()
+    expect(await screen.findByText('Free agent priority', { exact: true })).toBeTruthy()
     expect(screen.getByLabelText('Position').value).toBe('Skater')
     expect(screen.queryByText('Request #78')).toBeNull()
     expect(screen.queryByRole('button', { name: 'My team’s requests' })).toBeNull()
@@ -253,5 +253,121 @@ describe('substitute hub', () => {
     expect(await screen.findByRole('heading', { name: 'League access required' })).toBeTruthy()
     expect(loadSubstituteHub).not.toHaveBeenCalled()
     expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('Phase 3.1 player experience', () => {
+  const pastSeason = { season_id: 2, name: 'Fall', year: 2025 }
+  const completedGame = (id, day) => ({ ...game, game_id: id, status: 'Completed',
+    start_time: '2025-12-' + String(day).padStart(2, '0') + 'T02:30:00Z', home_score: 4, away_score: 2 })
+
+  it('shows Mountain Time dates on collapsed games and keeps current and historical results ordered', async () => {
+    const laterGame = { ...game, game_id: 30, start_time: new Date(Date.parse(game.start_time) + hour).toISOString() }
+    const olderGames = [8, 6, 4, 2, 7, 3].map(day => completedGame(day, day))
+    loadMyTeams.mockResolvedValue([team])
+    loadMyTeam.mockResolvedValueOnce({
+      roster, standing: { games_played: 12 }, games: [laterGame, completedGame(25, 10), game, completedGame(24, 9)], captain: alex,
+    }).mockResolvedValueOnce({ roster, games: [...olderGames, laterGame], captain: alex })
+    const account = { ...captain, season: { ...captain.season, seasons: [season, pastSeason] } }
+    const view = withActions(<MyTeam account={account} />)
+    await screen.findByRole('heading', { name: 'Upcoming team games' })
+    const times = () => [...view.container.querySelectorAll('.game-meta time')].map(node => node.dateTime)
+    expect(times()).toEqual([game.start_time, laterGame.start_time, completedGame(24, 9).start_time, completedGame(25, 10).start_time])
+    expect(screen.getAllByText(/2025 at 7:30 PM MST/)).toHaveLength(2)
+    expect(screen.getByText('Games played').nextElementSibling.textContent).toBe('12')
+    expect(screen.getAllByRole('button', { name: 'Details & attendance', expanded: false })).toHaveLength(2)
+
+    fireEvent.change(screen.getByLabelText('Season'), { target: { value: '2' } })
+    expect(await screen.findByRole('heading', { name: 'Season roster 2' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Upcoming team games' })).toBeNull()
+    expect(times()).toEqual(olderGames.map(row => row.start_time).sort())
+    expect(screen.getAllByRole('button', { name: 'Details', expanded: false })).toHaveLength(6)
+    expect(screen.queryByRole('button', { name: 'Details & attendance' })).toBeNull()
+  })
+
+  it('shows active attendance in alphabetical order with role labels, totals and visible replacement details', async () => {
+    const parker = { player_id: 10, first_name: 'Parker', last_name: 'James', position: 'Skater' }
+    loadAttendance.mockResolvedValue({
+      roster: [{ player_id: 10, active: true, player: parker }, ...roster],
+      attendance: [{ player_id: 10, response: 'In' }, { player_id: 5, response: 'In' }],
+      substitutes: [{ request_id: 123, position_needed: 'Goalie', player: { first_name: 'Joel', last_name: 'Bell' }, absentPlayer: goalie }],
+    })
+    withActions(<Attendance account={captain} game={game} />)
+    expect(await screen.findByText('Your saved response')).toBeTruthy()
+    const confirmed = screen.getByRole('heading', { name: 'In 2' }).parentElement
+    expect(within(confirmed).getAllByRole('listitem').map(row => row.firstChild.textContent)).toEqual(['Alex Shaw', 'Parker James'])
+    expect(within(confirmed).getByText('Captain · You')).toBeTruthy()
+    const unanswered = screen.getByRole('heading', { name: 'No Response 1' }).parentElement
+    expect(within(unanswered).getByText('Goalie')).toBeTruthy()
+    expect(screen.getByText('Expected roster attendance').textContent).toMatch(/^3/)
+    expect(screen.getByText('Replacing Kim Bell')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'In', pressed: true }).className).toContain('positive')
+    expect(screen.getByRole('button', { name: 'Out' }).className).toContain('negative')
+    expect(screen.getByRole('button', { name: 'No Response' }).className).toContain('neutral')
+  })
+
+  it('labels the requesting team, shows separate opponents and does not call elapsed priority expired', async () => {
+    const pastPriority = { ...opening, request_id: 79, approved_at: new Date(Date.now() - 14 * hour).toISOString() }
+    loadSubstituteHub.mockResolvedValue({ requests: [opening, pastPriority], assignments: [], teamRequests: [] })
+    loadRegistration.mockResolvedValue({ approval_status: 'Approved', registration_date: '2026-12-01', approval_date: '2026-12-02' })
+    withActions(<SubstituteHub account={agent} />)
+    const open = (await screen.findByText('Request #77')).closest('article')
+    const older = screen.getByText('Request #79').closest('article')
+    expect(within(open).getByRole('heading', { name: 'Comets' })).toBeTruthy()
+    expect(within(open).getByText('Opponent').nextElementSibling.textContent).toBe('Owls')
+    expect(within(open).getByText(/Exclusive window ends/)).toBeTruthy()
+    expect(within(older).getByText('Open to all eligible players')).toBeTruthy()
+    expect(within(older).queryByText(/expired/i)).toBeNull()
+    const registration = screen.getByRole('region', { name: 'Free agent registration' })
+    expect(registration.className).toContain('registration-approved')
+    expect(within(registration).getByText(/Applied Dec 1, 2026.*Approved Dec 2, 2026/)).toBeTruthy()
+  })
+
+  it('shows assignment history below upcoming assignments and only offers upcoming cancellation', async () => {
+    const past = { ...assignment, request_id: 80, game: completedGame(80, 1) }
+    const later = { ...assignment, request_id: 81, game: { ...game, start_time: new Date(Date.parse(game.start_time) + hour).toISOString() } }
+    loadSubstituteHub.mockResolvedValue({ requests: [], assignments: [past, later, assignment], teamRequests: [] })
+    withActions(<SubstituteHub account={agent} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'My confirmed assignments' }))
+    const upcoming = within(screen.getByRole('heading', { name: 'Upcoming assignments' }).parentElement)
+    expect(upcoming.getAllByText(/Request #/).map(node => node.textContent)).toEqual(['Request #77', 'Request #81'])
+    expect(upcoming.getAllByRole('button', { name: 'Cancel assignment' })).toHaveLength(2)
+    const historical = screen.getByText('Past assignments').parentElement
+    expect(historical.open).toBe(false)
+    fireEvent.click(within(historical).getByText('Past assignments'))
+    expect(within(historical).getByText('Completed')).toBeTruthy()
+    expect(within(historical).queryByRole('button', { name: 'Cancel assignment' })).toBeNull()
+  })
+
+  it('splits team requests, identifies the requesting player and shows authorized names', async () => {
+    const current = { ...assignment, absent_player_id: alex.player_id, substitute_player_id: 8, substitutePlayer: goalie }
+    const past = { ...opening, request_id: 82, game: completedGame(82, 1), status: 'Canceled', absentPlayer: goalie }
+    loadSubstituteHub.mockResolvedValue({ requests: [], assignments: [], teamRequests: [past, current] })
+    withActions(<SubstituteHub account={captain} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'My team’s requests' }))
+    const upcoming = within(screen.getByRole('heading', { name: 'Upcoming requests' }).parentElement)
+    expect(upcoming.getByText('Your request')).toBeTruthy()
+    expect(upcoming.getByText('Absent player').nextElementSibling.textContent).toBe('Alex Shaw')
+    expect(upcoming.getByText('Assigned substitute').nextElementSibling.textContent).toBe('Kim Bell')
+    const historical = screen.getByText('Historical requests').parentElement
+    expect(within(historical).getByText('Canceled')).toBeTruthy()
+    expect(within(historical).getByText('Absent player').nextElementSibling.textContent).toBe('Kim Bell')
+    expect(screen.queryByRole('region', { name: 'Free agent registration' })).toBeNull()
+  })
+
+  it.each([null, { approval_status: 'Pending' }])('puts registration before the request controls (%j)', async registration => {
+    loadRegistration.mockResolvedValue(registration)
+    loadSubstituteHub.mockResolvedValue({ requests: [], assignments: [], teamRequests: [] })
+    withActions(<SubstituteHub account={linked} />)
+    const tabs = await screen.findByRole('group', { name: 'Request category' })
+    const section = screen.getByRole('region', { name: 'Free agent registration' })
+    expect(section.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    if (registration) {
+      expect(await within(section).findByText('Pending')).toBeTruthy()
+      expect(within(section).queryByRole('button', { name: 'Submit application' })).toBeNull()
+    } else {
+      expect(await within(section).findByRole('button', { name: 'Submit application' })).toBeTruthy()
+    }
   })
 })

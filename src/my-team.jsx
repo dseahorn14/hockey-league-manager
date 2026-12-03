@@ -7,10 +7,10 @@ import { ReportState, SeasonSelect, TeamLabel, useReport, useSeasonChoice } from
 import { formatNumber } from './reports'
 import { GameCard } from './schedule'
 
-function Roster({ roster, captainId, playerId }) {
+function Roster({ roster, captainId, playerId, historical }) {
   const groups = [['Skaters', 'Skater', 15], ['Goalies', 'Goalie', 1], ['Position unavailable', null, null]]
   return <section className="card panel">
-    <h2>Active roster <span className="pill">{roster.length}</span></h2>
+    <h2>{historical ? 'Season roster' : 'Active roster'} <span className="pill">{roster.length}</span></h2>
     {groups.map(([title, position, maximum]) => {
       const members = roster.filter(row => position == null
         ? !['Skater', 'Goalie'].includes(row.player?.position)
@@ -19,11 +19,13 @@ function Roster({ roster, captainId, playerId }) {
       if (!position && !members.length) return null
       return <div key={title}>
         <h3>{title} <small>{members.length}{maximum && ' / ' + maximum}</small></h3>
-        {members.length ? <ul className="plain-list roster-list">{members.map(row =>
+        {members.length ? <ul className="roster-list" role="list">{members.map(row =>
           <li key={row.player_id}>
             <strong>{playerName(row.player) || 'Player name unavailable'}</strong>
-            {row.player_id === captainId && <span className="pill">Captain</span>}
-            {row.player_id === playerId && <span className="pill">You</span>}
+            <div className="roster-tags">
+              {row.player_id === captainId && <span className="pill">Captain</span>}
+              {row.player_id === playerId && <span className="pill">You</span>}
+            </div>
           </li>)}</ul> : <p>No players visible.</p>}
       </div>
     })}
@@ -37,30 +39,36 @@ function TeamDetails({ team, season, account }) {
   const [expanded, setExpanded] = useState(null)
   if (!result.data) return <ReportState result={result} subject="team details" />
   const { roster, standing, games, captain } = result.data
-  const upcoming = games.filter(game => isUpcoming(game, now ?? Date.now()))
-  const recent = games.filter(game => game.status === 'Completed').reverse().slice(0, 5)
+  const historical = season.season_id !== account.season.active?.season_id
+  const ordered = [...games].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time) || a.game_id - b.game_id)
+  const upcoming = ordered.filter(game => isUpcoming(game, now ?? Date.now()))
+  const completed = ordered.filter(game => game.status === 'Completed')
+  const results = historical ? completed : completed.slice(-5)
   function gameCard(game) {
-    return <GameCard key={game.game_id} game={game} account={account} roster={roster} expanded={expanded === game.game_id}
+    return <GameCard key={game.game_id} game={game} account={historical ? undefined : account} roster={roster} expanded={expanded === game.game_id}
       onToggle={() => setExpanded(current => current === game.game_id ? null : game.game_id)} />
   }
   return <>
-    <section className="card panel">
-      <h2><TeamLabel name={team.team?.team_name} color={team.team?.team_color} /></h2>
-      <p>{seasonName(season)} · Captain {playerName(captain) || 'unavailable'}</p>
-      <div className="standing-metrics">
-        {[['Regular-season rank', standing?.standing_rank], ['Wins', standing?.wins], ['Losses', standing?.losses],
-          ['Ties', standing?.ties], ['Points', standing?.points]].map(([label, value]) =>
-          <div key={label}><span>{label}</span><strong>{formatNumber(value)}</strong></div>)}
+    <section className="card panel team-overview">
+      <div className="team-overview-heading">
+        <h2><TeamLabel name={team.team?.team_name} color={team.team?.team_color} /></h2>
+        <p><strong>{seasonName(season)}</strong><span className="pill">Captain</span>{playerName(captain) || 'Unavailable'}</p>
       </div>
+      <dl className="standing-metrics">
+        {[['Regular-season rank', standing?.standing_rank], ['Games played', standing?.games_played],
+          ['Wins', standing?.wins], ['Losses', standing?.losses], ['Ties', standing?.ties],
+          ['Points', standing?.points]].map(([label, value]) =>
+          <div key={label}><dt>{label}</dt><dd>{formatNumber(value)}</dd></div>)}
+      </dl>
     </section>
-    <Roster roster={roster} playerId={account.playerId} captainId={team.captain_id} />
-    <section className="section">
+    <Roster roster={roster} playerId={account.playerId} captainId={team.captain_id} historical={historical} />
+    {!historical && <section className="section">
       <h2>Upcoming team games</h2>
       {upcoming.length ? upcoming.map(gameCard) : <p>No upcoming team games.</p>}
-    </section>
+    </section>}
     <section className="section">
-      <h2>Recent completed games</h2>
-      {recent.length ? recent.map(gameCard) : <p>No completed team games are visible.</p>}
+      <h2>{historical ? 'Completed team games' : 'Recent completed games'}</h2>
+      {results.length ? results.map(gameCard) : <p>No completed team games are visible.</p>}
     </section>
   </>
 }
