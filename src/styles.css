@@ -296,3 +296,28 @@ input { width: 100%; }
 .substitute-next { border-color: var(--accent); border-inline-start-width: 3px; }
 .substitute-next .substitute-matchup h3 { font-size: 1.35rem; }
 .substitute-compact .substitute-matchup h3 { font-size: 1.05rem; }
+
+.captain-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: .65rem; }
+.captain-summary article { align-content: start; gap: .45rem; padding: .75rem 1rem; }
+.captain-summary h2 { font-size: .92rem; color: var(--muted); }
+.captain-summary article:not(:first-child) > strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.captain-summary .game-when-where, .captain-game-header .game-when-where, .captain-results .game-when-where { color: var(--muted); font-size: .85rem; }
+.captain-game { min-width: 0; }
+.captain-game summary { list-style: none; display: grid; gap: .65rem; padding: .75rem 1rem; cursor: pointer; }
+.captain-game summary::-webkit-details-marker { display: none; }
+.captain-next { border-inline-start: 3px solid var(--accent); }
+.captain-game-header, .captain-request-title { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .55rem 1rem; }
+.captain-game-opponent { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.captain-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); gap: .4rem; margin: 0; }
+.captain-metrics > div { padding: .4rem .55rem; border-radius: 7px; background: var(--page); }
+.captain-metrics dt { color: var(--muted); font-size: .78rem; }
+.captain-metrics dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.captain-game-body { padding: .75rem 1rem; border-top: 1px solid var(--line); }
+.captain-disclosure { color: var(--accent); font-size: .9rem; font-weight: 650; }
+.captain-game[open] .captain-closed, .captain-game:not([open]) .captain-open { display: none; }
+.captain-request { display: flex; flex-direction: column; gap: .5rem; padding: .75rem; }
+.captain-request h4 { margin: 0; }
+.captain-request-group { gap: .45rem; }
+.captain-monitor .captain-request-group, .captain-monitor > p { margin-top: .7rem; }
+.captain-results { margin-top: .4rem; }
+.captain-summary article, .captain-request, .captain-game-header > * { min-width: 0; overflow-wrap: anywhere; }

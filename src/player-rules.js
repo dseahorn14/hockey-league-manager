@@ -8,6 +8,14 @@ export function isUpcoming(game, now = Date.now()) {
   return game?.status === 'Scheduled' && Date.parse(game.start_time) > now
 }
 
+export function isCurrentCaptain(account, now = Date.now()) {
+  const season = account?.season?.active
+  if (!season || account?.playerId == null || account.team?.captain_id !== account.playerId ||
+    !account.roles.includes('Captain')) return false
+  const today = denverDate(new Date(now))
+  return (!season.start_date || season.start_date <= today) && (!season.end_date || season.end_date >= today)
+}
+
 export function canEditAttendance(account, game, now) {
   const team = account?.team
   const active = account?.season.active

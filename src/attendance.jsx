@@ -9,17 +9,17 @@ import { ReportState, useReport } from './report-ui'
 const responseTones = { In: 'positive', Out: 'negative', 'No Response': 'neutral' }
 const nameOf = row => playerName(row.player) || 'Player name unavailable'
 
-function AttendanceSummary({ data, account }) {
+export function AttendanceSummary({ data, account, compact = false }) {
   const groups = attendanceGroups(data.roster, data.attendance)
   const confirmed = groups.In.length
   const expected = confirmed + groups['No Response'].length
   return <section className="section">
     <h3>Team attendance</h3>
-    <div className="attendance-counts">
+    {!compact && <div className="attendance-counts">
       <div><strong>{confirmed}</strong> Confirmed in</div>
       <div><strong>{expected}</strong> Expected roster attendance</div>
       <div><strong>{data.substitutes.length}</strong> Confirmed substitutes</div>
-    </div>
+    </div>}
     <div className="attendance-columns">
       {attendanceResponses.map(response => <div key={response} className="attendance-group">
         <h4 className="actions"><StatusBadge value={response} />{' '}<strong>{groups[response].length}</strong></h4>
@@ -27,7 +27,7 @@ function AttendanceSummary({ data, account }) {
           {groups[response].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(row =>
             <li key={row.player_id}><span>{nameOf(row)}</span>
               <small>{[
-                row.player?.position === 'Goalie' && 'Goalie',
+                (compact || row.player?.position === 'Goalie') && (row.player?.position ?? 'Position unavailable'),
                 row.player_id === account.team?.captain_id && 'Captain',
                 row.player_id === account.playerId && 'You',
               ].filter(Boolean).join(' · ')}</small></li>)}

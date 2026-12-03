@@ -1,6 +1,7 @@
 import { read, readPages, supabase } from './data'
 import { getTeamMemberships, scheduleQuery } from './report-data'
 import { gameIncludesTeam, scheduleFields } from './reports'
+import { isCurrentCaptain } from './player-rules'
 
 const publicPlayer = 'player_id,first_name,last_name,position'
 const requestFields = 'request_id,game_id,status,position_needed,approved_at,absent_player_id,substitute_player_id'
@@ -23,6 +24,11 @@ export async function loadActiveRoster(teamId) {
   return withPlayers(memberships)
 }
 
+function loadTeamGames(seasonId, teamId) {
+  return readPages(() => scheduleQuery(seasonId)
+    .or('home_team_season_id.eq.' + teamId + ',away_team_season_id.eq.' + teamId).order('start_time').order('game_id'))
+}
+
 export async function loadMyTeams(account, seasonId) {
   const ids = await getTeamMemberships(seasonId, account)
   if (!ids.length) return []
@@ -36,8 +42,7 @@ export async function loadMyTeam(team, seasonId) {
     loadActiveRoster(id),
     read(supabase.from('season_standings').select('standing_rank,games_played,wins,losses,ties,points')
       .eq('season_id', seasonId).eq('team_season_id', id).maybeSingle()),
-    readPages(() => scheduleQuery(seasonId)
-      .or('home_team_season_id.eq.' + id + ',away_team_season_id.eq.' + id).order('start_time').order('game_id')),
+    loadTeamGames(seasonId, id),
     team.captain_id == null ? null : read(supabase.from('player').select(publicPlayer).eq('player_id', team.captain_id).maybeSingle()),
   ])
   return { roster, standing, games, captain }
@@ -67,6 +72,63 @@ export async function loadAttendance(gameId, teamId, playerId, knownRoster) {
   return { roster, attendance, substitutes, ownRequest, namesError: names.error }
 }
 
+function indexMemberships(memberships) {
+  const teamsByPlayer = new Map()
+  for (const row of memberships) {
+    if (!teamsByPlayer.has(row.player_id)) teamsByPlayer.set(row.player_id, [])
+    teamsByPlayer.get(row.player_id).push(row)
+  }
+  return teamsByPlayer
+}
+
+function requestingTeamId(request, game, teamsByPlayer, account) {
+  const matches = (teamsByPlayer.get(request.absent_player_id) ?? [])
+    .filter(member => gameIncludesTeam(game, member.team_season_id))
+  const active = matches.filter(member => member.active)
+  const matched = active.length ? active : matches
+  const ownTeam = account.team?.team_season_id
+  const confirmedOwnTeam = request.absent_player_id === account.playerId && ownTeam != null && gameIncludesTeam(game, ownTeam)
+  return matched.length === 1 ? matched[0].team_season_id : confirmedOwnTeam ? ownTeam : null
+}
+
+export async function loadCaptainDashboard(account) {
+  if (!isCurrentCaptain(account)) throw new Error('Captain access is required for the current season.')
+  const teamId = account.team.team_season_id
+  const [roster, games] = await Promise.all([loadActiveRoster(teamId),
+    loadTeamGames(account.season.active.season_id, teamId)])
+  const gameMap = new Map(games.map(game => [game.game_id, game]))
+  const gameIds = [...gameMap.keys()]
+  const rosterIds = roster.map(row => row.player_id)
+  const scheduledIds = games.filter(game => game.status === 'Scheduled').map(game => game.game_id)
+  const [attendance, requests] = await Promise.all([
+    scheduledIds.length && rosterIds.length ? readPages(() => supabase.from('player_availability')
+      .select('game_id,player_id,response', { count: 'exact' }).in('game_id', scheduledIds).in('player_id', rosterIds)
+      .order('game_id').order('player_id')) : [],
+    gameIds.length ? readPages(() => supabase.from('substitute_request')
+      .select(requestFields + ',created_at', { count: 'exact' }).in('game_id', gameIds).order('request_id')) : [],
+  ])
+  const absentIds = [...new Set(requests.map(row => row.absent_player_id).filter(id => id != null))]
+  const teamIds = [...new Set(games.flatMap(game => [game.home_team_season_id, game.away_team_season_id]))]
+  const memberships = absentIds.length ? await readPages(() => supabase.from('team_membership')
+    .select('player_id,team_season_id,active', { count: 'exact' }).in('player_id', absentIds).in('team_season_id', teamIds)
+    .order('team_season_id').order('player_id')) : []
+  const teamsByPlayer = indexMemberships(memberships)
+  const ownRequests = requests.filter(row => {
+    const game = gameMap.get(row.game_id)
+    return game && requestingTeamId(row, game, teamsByPlayer, account) === teamId
+  })
+  const names = await visiblePlayers(ownRequests.flatMap(row => [row.absent_player_id, row.substitute_player_id]))
+    .then(data => ({ data }), error => ({ error: error.message }))
+  const rosterNames = new Map(roster.map(row => [row.player_id, row.player]))
+  return {
+    roster, games, attendance, namesError: names.error,
+    requests: ownRequests.map(row => ({ ...row,
+      absentPlayer: names.data?.get(row.absent_player_id) ?? rosterNames.get(row.absent_player_id),
+      substitutePlayer: names.data?.get(row.substitute_player_id),
+    })),
+  }
+}
+
 export async function loadSubstituteHub(seasonId, account) {
   const [games, assigned] = await Promise.all([
     readPages(() => scheduleQuery(seasonId).order('start_time').order('game_id')),
@@ -93,19 +155,10 @@ export async function loadSubstituteHub(seasonId, account) {
   const memberships = playerIds.length && teamIds.length ? await readPages(() => supabase.from('team_membership')
     .select('player_id,team_season_id,active', { count: 'exact' }).in('player_id', playerIds).in('team_season_id', teamIds)
     .order('team_season_id').order('player_id')) : []
-  const teamsByPlayer = new Map()
-  for (const row of memberships) {
-    if (!teamsByPlayer.has(row.player_id)) teamsByPlayer.set(row.player_id, [])
-    teamsByPlayer.get(row.player_id).push(row)
-  }
+  const teamsByPlayer = indexMemberships(memberships)
   const requests = candidates.map(row => {
     const game = gameMap.get(row.game_id)
-    const matches = (teamsByPlayer.get(row.absent_player_id) ?? []).filter(member => gameIncludesTeam(game, member.team_season_id))
-    const active = matches.filter(member => member.active)
-    const matched = active.length ? active : matches
-    const ownTeam = account.team?.team_season_id
-    const confirmedOwnTeam = row.absent_player_id === account.playerId && ownTeam != null && gameIncludesTeam(game, ownTeam)
-    const teamId = matched.length === 1 ? matched[0].team_season_id : confirmedOwnTeam ? ownTeam : null
+    const teamId = requestingTeamId(row, game, teamsByPlayer, account)
     return { ...row, game, teamId, teamSide: teamId == null ? null : teamId === game.home_team_season_id ? 'home' : 'away' }
   }).sort((a, b) => Date.parse(a.game.start_time) - Date.parse(b.game.start_time) || a.request_id - b.request_id)
   const teamRequests = requests.filter(row => row.teamId != null && row.teamId === account.team?.team_season_id)
@@ -141,3 +194,5 @@ export const setAttendance = (gameId, response) => playerRpc('set_player_availab
 export const claimSubstitute = requestId => playerRpc('claim_substitute', { p_request_id: requestId })
 export const cancelSubstitute = requestId => playerRpc('cancel_my_substitute', { p_request_id: requestId })
 export const submitRegistration = seasonId => playerRpc('submit_free_agent_registration', { p_season_id: seasonId })
+
+export const authorizeSubstituteRequest = requestId => playerRpc('authorize_substitute_request', { p_request_id: requestId })

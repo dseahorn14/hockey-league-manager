@@ -9,11 +9,12 @@ import { Schedule } from './schedule'
 import { Standings } from './standings'
 import { Statistics } from './statistics'
 import { MyTeam } from './my-team'
+import { CaptainDashboard } from './captain-dashboard'
 import { SubstituteHub } from './substitute-hub'
 import { ActionNotice, PlayerActions } from './player-actions'
 import { RegistrationSummary } from './registration'
 
-const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics, '/my-team': MyTeam, '/substitutes': SubstituteHub }
+const reportPages = { '/schedule': Schedule, '/standings': Standings, '/statistics': Statistics, '/my-team': MyTeam, '/substitutes': SubstituteHub, '/captain': CaptainDashboard }
 
 const icons = {
   home: House, schedule: CalendarDays, standings: Trophy, statistics: BarChart3, team: Users,

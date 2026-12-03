@@ -92,6 +92,20 @@ Substitute cards use the requesting team's color when visible and list the oppon
 2. On a current-season team awaiting its postseason matchup, confirm the placeholder appears last and offers no controls. Compare with a team that already has a postseason game and browse a historical season to confirm the card is absent.
 3. In Substitute Hub, check that assignments on the next Mountain Time day are shown together in time order. Confirm later assignments are separate, the past list starts collapsed with the correct count, and cancellation remains available only for eligible upcoming assignments.
 
+## Phase 4.1 Captain Dashboard
+
+The Captain Dashboard is available to active current-season captains. It prioritizes pending substitute approvals, then offers expandable upcoming attendance, Open and Filled request groups, and collapsed history. Attendance is read-only on this dashboard. Expected attendance combines In with No Response. Unfilled spots are calculated separately against 15 skater spots and one goalie spot after counting expected roster attendance and confirmed substitutes.
+
+Approval uses `authorize_substitute_request(p_request_id)`. The existing database policy and RPC determine authorization and start the 12-hour free-agent priority period. After approval the dashboard reloads and shows the status returned by Supabase.
+
+Game management lists completed games with scores and flags games with missing scores once completed or once their scheduled one-hour slot has elapsed. Score and player-stat entry are planned for Phase 4.3.
+
+### Manual checks for Phase 4.1
+
+1. Open the dashboard as a current captain in both themes at desktop and phone widths. Check next-game emphasis, attendance counts and position labels, and any visible substitute replacement names.
+2. With an authorized test request, open and dismiss the approval confirmation first. If the test request may be changed, confirm approval and verify that it leaves Pending, appears under Open, and shows the priority deadline. Check that Filled and historical requests have no approval action.
+3. Check the game management lists and verify direct access to `#/captain` is denied for ordinary players, free agents, and historical-only captains. Verify existing My Team and Substitute Hub controls continue to work.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.
@@ -117,7 +131,7 @@ Vitest covers roles, route protection, navigation, unlinked accounts, season sel
 
 Report rows and game details depend on the records visible to the signed-in user's database policies. Historical team filters depend on visible roster memberships. The database validates all claims. When RLS hides roster information needed to identify the requesting side, the Hub shows the visible matchup and marks the requesting side unavailable. When calling the reporting views, the app checks percentage scale against accompanying totals and renders unavailable statistics as dashes.
 
-Captain approval, score and player statistics entry, and commissioner operations are planned for Phase 4.
+Score and player statistics entry and commissioner operations are planned for later Phase 4 work.
 
 ## AI Development Process
 
