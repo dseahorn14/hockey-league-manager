@@ -16,9 +16,15 @@ export function useAuth() {
   return supabase ? state : { pending: false, session: null, configMissing: true }
 }
 
-export function useAccount(userId) {
+export function useAccount(userId, revision = 0) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!userId) return
+    const refresh = () => setAttempt(value => value + 1)
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [userId])
   useEffect(() => {
     if (!userId) {
       setResult(null)
@@ -26,13 +32,23 @@ export function useAccount(userId) {
     }
     let current = true
     loadAccount(userId).then(
-      account => { if (current) setResult({ userId, attempt, account }) },
-      error => { if (current) setResult({ userId, attempt, error: error.message }) },
+      account => {
+        if (current) setResult(previous => ({
+          userId,
+          account: previous?.userId === userId && JSON.stringify(previous.account) === JSON.stringify(account)
+            ? previous.account : account,
+        }))
+      },
+      error => {
+        if (current) setResult(previous => previous?.userId === userId && previous.account?.linked
+          ? { ...previous, refreshError: error.message }
+          : { userId, error: error.message })
+      },
     )
     return () => { current = false }
-  }, [userId, attempt])
+  }, [userId, attempt, revision])
   const retry = () => setAttempt(value => value + 1)
-  return result?.userId === userId && result?.attempt === attempt
+  return result?.userId === userId
     ? { ...result, retry }
     : { pending: true }
 }

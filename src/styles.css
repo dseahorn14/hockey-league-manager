@@ -5,6 +5,7 @@
   --text: #18263e;
   --muted: #536580;
   --line: #dbe3ef;
+  --control-border: #7a899d;
   --accent: #1456cf;
   --accent-hover: #1045a6;
   --selected: #e8f0ff;
@@ -22,6 +23,7 @@
   --text: #edf3ff;
   --muted: #afbed6;
   --line: #2a3b56;
+  --control-border: #7689a7;
   --accent: #83afff;
   --accent-hover: #a9c8ff;
   --selected: #203962;
@@ -70,7 +72,7 @@ button, a, input, select { transition: background-color .15s, border-color .15s;
 .login form { display: grid; gap: .65rem; margin-top: 1.4rem; }
 .login form label { font-weight: 650; }
 .login form > button { margin-top: .45rem; min-height: 46px; }
-input, select { min-height: 44px; background: var(--page); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .65rem .75rem; }
+input, select { min-height: 44px; background: var(--page); color: var(--text); border: 1px solid var(--control-border); border-radius: 8px; padding: .65rem .75rem; }
 input { width: 100%; }
 .password { position: relative; }
 .password input { padding-right: 3rem; }

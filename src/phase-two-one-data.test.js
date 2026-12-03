@@ -81,12 +81,12 @@ describe('season report queries', () => {
   it('reuses current membership and highlights historical team statistics by the selected season', async () => {
     expect((await loadSchedule(9, account)).myTeams).toEqual([90])
     expect(supabase.from).not.toHaveBeenCalledWith('team_membership')
-    const rows = await loadStatistics('teams', 'season', 3, account)
+    const { rows } = await loadStatistics('teams', 'season', 3, account)
     expect(rows.map(row => row.isMyTeam)).toEqual([true, false])
   })
 
   it('uses active, former, and approved free agent affiliations without duplicating season stats', async () => {
-    const rows = await loadStatistics('skaters', 'season', 3)
+    const { rows } = await loadStatistics('skaters', 'season', 3)
     expect(rows.map(row => row.player_id)).toEqual([2, 4, 5, 6, 7])
     expect(rows.map(({ affiliation }) => [
       affiliation.teams.map(team => team.team_name), affiliation.isFreeAgent, affiliation.former,
@@ -96,8 +96,22 @@ describe('season report queries', () => {
     ])
   })
 
+  it('keeps player and team statistics when affiliation reads fail', async () => {
+    const query = supabase.from.getMockImplementation()
+    supabase.from.mockImplementation(table => {
+      if (table === 'team_membership') throw new Error('Membership unavailable')
+      return query(table)
+    })
+    const players = await loadStatistics('skaters', 'season', 3)
+    const teams = await loadStatistics('teams', 'season', 3, account)
+    expect(players.rows).toEqual(tables.player_season_statistics)
+    expect(teams.rows).toEqual(tables.team_season_statistics)
+    expect(players.affiliationWarning).toMatch(/affiliation/)
+    expect(teams.affiliationWarning).toMatch(/affiliation/)
+  })
+
   it('leaves career statistics free of affiliation lookups', async () => {
-    expect(await loadStatistics('goalies', 'career')).toEqual(tables.player_career_statistics)
+    expect(await loadStatistics('goalies', 'career')).toEqual({ rows: tables.player_career_statistics })
     expect(supabase.from.mock.calls).toEqual([['player_career_statistics']])
   })
 })

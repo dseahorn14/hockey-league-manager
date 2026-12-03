@@ -54,7 +54,7 @@ function OpeningFilters({ requests, filters, setFilters, reset }) {
   </div>
 }
 
-function RequestCard({ request, kind, account, assignments, refreshing, historical = false, emphasis }) {
+function RequestCard({ request, kind, account, assignments, rosterGames, refreshing, historical = false, emphasis }) {
   const { pending, run, now } = usePlayerActions()
   const [confirm, setConfirm] = useState(false)
   const actionButton = useRef(null)
@@ -65,13 +65,13 @@ function RequestCard({ request, kind, account, assignments, refreshing, historic
   const opening = kind === 'openings'
   const cancelable = !historical && kind === 'assignments' && account.playerId != null &&
     request.substitute_player_id === account.playerId && request.status === 'Filled' && isUpcoming(game, stamp)
-  const reason = opening ? claimBlock(account, request, assignments, stamp) : null
+  const reason = opening ? claimBlock(account, request, assignments, stamp, rosterGames) : null
   const action = opening ? 'Claim opening' : 'Cancel assignment'
   const close = () => { setConfirm(false); actionButton.current?.focus() }
   async function submit() {
     const saved = await run(async () => {
       if (opening) {
-        const block = claimBlock(account, request, assignments)
+        const block = claimBlock(account, request, assignments, Date.now(), rosterGames)
         if (block) throw new Error(block)
         await claimSubstitute(request.request_id)
       } else {
@@ -181,7 +181,7 @@ function HubLists({ data, account, refresh, refreshing }) {
     : section === 'assignments' ? data.assignments : data.teamRequests
   function renderCard(request, historical = false, emphasis) {
     return <RequestCard key={section + '-' + request.request_id} request={request} kind={section} account={account}
-      assignments={data.assignments} refreshing={refreshing} historical={historical} emphasis={emphasis} />
+      assignments={data.assignments} rosterGames={data.rosterGames} refreshing={refreshing} historical={historical} emphasis={emphasis} />
   }
   return <section className="section" aria-label="Substitute requests">
     <div className="report-tabs hub-tabs" role="group" aria-label="Request category">

@@ -1,9 +1,11 @@
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Dashboard } from './dashboard'
 import { chooseSeason, denverDate, interpretAccount } from './league'
+import { PlayerActions, usePlayerActions } from './player-actions'
+import { useAccount } from './auth'
 import { useTheme } from './theme'
 import { loadAccount, supabase } from './data'
 
@@ -64,6 +66,54 @@ describe('league rules', () => {
       .toEqual(['Commissioner', 'Captain', 'Rostered player'])
     expect(interpretAccount({ is_commissioner: true }).linked).toBe(true)
     expect(interpretAccount({ player_id: player.player_id }, { captain_id: 3 }).roles).toEqual(['Rostered player'])
+  })
+})
+
+describe('account refresh and mobile navigation', () => {
+  it('prefers the latest completed season during an offseason with future seasons', () => {
+    const future = { ...fall, season_id: 19, start_date: '2099-01-01', end_date: '2099-03-01' }
+    expect(chooseSeason([future, spring, fall], '2026-12-03')).toEqual({
+      active: null, browsing: fall, seasons: [future, fall, spring],
+    })
+    expect(chooseSeason([future], '2026-12-03')).toMatchObject({ active: null, browsing: future })
+  })
+
+  it('refreshes the catalog after a successful mutation and revalidates account status on focus', async () => {
+    const future = { ...fall, season_id: 19, start_date: '2099-01-01', end_date: '2099-03-01' }
+    const updated = { ...account, roles: ['Rostered player', 'Captain'], season: chooseSeason([fall, future], '2026-11-30') }
+    loadAccount.mockResolvedValueOnce(account).mockResolvedValueOnce(updated).mockResolvedValueOnce({
+      ...account, roles: ['Free agent'], registration: { approval_status: 'Approved' },
+    })
+    const { result } = renderHook(() => {
+      const { revision, run } = usePlayerActions()
+      return { ...useAccount(session.user.id, revision), run }
+    }, { wrapper: PlayerActions })
+    await waitFor(() => expect(result.current.account).toEqual(account))
+    await act(async () => result.current.run(async () => {}, 'Season saved.'))
+    await waitFor(() => expect(result.current.account).toEqual(updated))
+    fireEvent.focus(window)
+    await waitFor(() => expect(result.current.account.roles).toEqual(['Free agent']))
+    expect(loadAccount).toHaveBeenCalledTimes(3)
+  })
+
+  it('traps drawer focus and restores focus on Escape', async () => {
+    open('/captain', session, account)
+    await screen.findByRole('heading', { name: 'Page access restricted' })
+    const trigger = screen.getByRole('button', { name: 'Open navigation' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('dialog', { name: 'League navigation menu' })
+    const close = within(menu).getByRole('button', { name: 'Close navigation' })
+    const last = within(menu).getAllByRole('link').at(-1)
+    expect(document.activeElement).toBe(close)
+    expect(trigger.closest('.workspace').hasAttribute('inert')).toBe(true)
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(close)
+    fireEvent.keyDown(close, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
   })
 })
 

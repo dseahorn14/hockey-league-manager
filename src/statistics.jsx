@@ -198,8 +198,11 @@ export function Statistics({ account }) {
         {effectiveMode === 'season' && <SeasonSelect season={account.season} choice={choice} />}
       </div>
       {enabled ? <ReportState result={result} subject={definitions[tab].name.toLowerCase() + ' statistics'}>
-        {result.data && <StatisticsTable key={[tab, effectiveMode, seasonId].join(':')} rows={result.data} scope={scope}
-          account={account} tab={tab} mode={effectiveMode} seasonId={seasonId} />}
+        {result.data && <>
+          {result.data.affiliationWarning && <p role="status">{result.data.affiliationWarning}</p>}
+          <StatisticsTable key={[tab, effectiveMode, seasonId].join(':')} rows={result.data.rows} scope={scope}
+            account={account} tab={tab} mode={effectiveMode} seasonId={seasonId} />
+        </>}
       </ReportState> : <div className="card panel"><p>No seasons are available to browse.</p></div>}
     </div>
   </>

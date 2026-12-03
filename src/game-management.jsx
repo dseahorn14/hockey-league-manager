@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { playerName } from './dashboard'
 import { GameWhenWhere } from './game-when-where'
-import { adminMutation, gameMutation, loadStatEntry } from './admin-data'
+import { adminMutation, gameMutation, loadPersistedParticipation, loadStatEntry } from './admin-data'
 import { canManageGame, isCommissioner, nonnegativeInteger, scoreError, scoreReconciliation } from './admin-rules'
 import { AdminAction, InputField, SelectField } from './admin-ui'
 import { ConfirmAction, StatusBadge, usePlayerActions } from './player-actions'
@@ -50,7 +50,7 @@ const offense = [['goals', 'Goals'], ['assists', 'Assists'], ['penalty_minutes',
 const defense = [['saves', 'Saves'], ['shots_against', 'Shots against']]
 const allFields = [...offense, ...defense]
 
-function PlayerStatisticsRow({ person, game, account, teamId, onSaved }) {
+function PlayerStatisticsRow({ person, game, account, teamId, onSaved, refreshing }) {
   const [values, setValues] = useState(() => Object.fromEntries(allFields.map(([key]) => [key, person.saved?.[key] ?? 0])))
   const [validation, setValidation] = useState(null)
   const [saved, setSaved] = useState(Boolean(person.saved))
@@ -65,7 +65,7 @@ function PlayerStatisticsRow({ person, game, account, teamId, onSaved }) {
     event.preventDefault()
     const valid = fields.every(([key]) => nonnegativeInteger(values[key])) && (!goalie || saves <= shots)
     setValidation(valid ? null : 'Enter nonnegative whole numbers. Saves cannot exceed shots against.')
-    if (!valid) return
+    if (!valid || refreshing) return
     const row = Object.fromEntries(allFields.map(([key]) => [key, Number(values[key])]))
     if (!goalie) { row.saves = 0; row.shots_against = 0 }
     const complete = await run(() => {
@@ -78,7 +78,7 @@ function PlayerStatisticsRow({ person, game, account, teamId, onSaved }) {
     }, 'Statistics saved for ' + (playerName(person.player) || 'this player') + '.', false)
     if (complete) {
       setSaved(true)
-      onSaved({ ...row, team_season_id: teamId, player_id: person.id })
+      await onSaved()
     }
   }
   return <details className="card panel report-legend admin-player-stat">
@@ -91,7 +91,7 @@ function PlayerStatisticsRow({ person, game, account, teamId, onSaved }) {
       </div>
       <p>Points {points}{goalie && <> · Goals against {Math.max(0, shots - saves)} · Save percentage {shots ? (100 * saves / shots).toFixed(1) + '%' : '—'}</>}</p>
       {validation && <p role="alert" className="error">{validation}</p>}
-      <div className="actions"><button type="submit" className="secondary" disabled={pending || !validPosition}>
+      <div className="actions"><button type="submit" className="secondary" disabled={pending || refreshing || !validPosition}>
         {saved ? 'Save statistics' : 'Record appearance and statistics'}</button></div>
     </form>
   </details>
@@ -100,12 +100,23 @@ function PlayerStatisticsRow({ person, game, account, teamId, onSaved }) {
 function StatisticsEditor({ account, game, teamId }) {
   const load = useCallback(() => loadStatEntry(account, game, teamId), [account, game, teamId])
   const result = useReport(load)
-  const [savedRows, setSavedRows] = useState(new Map())
+  const [persisted, setPersisted] = useState({})
+  const [refreshing, setRefreshing] = useState(false)
+  async function refreshParticipation() {
+    setRefreshing(true)
+    try {
+      const rows = await loadPersistedParticipation(game.game_id)
+      setPersisted({ rows })
+    } catch {
+      setPersisted(previous => ({ ...previous, stale: true }))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   if (!result.data) return <ReportState result={result} subject="eligible players and recorded statistics" />
   const { people, recorded } = result.data
-  const byId = new Map(recorded.map(row => [row.team_season_id + ':' + row.player_id, row]))
-  savedRows.forEach((row, key) => byId.set(key, row))
-  const results = [...byId.values()]
+  const results = persisted.rows ?? recorded
   return <div className="section">
     <div className="card panel"><h4>Score reconciliation</h4>
       {['home', 'away'].map(side => {
@@ -116,6 +127,11 @@ function StatisticsEditor({ account, game, teamId }) {
           <StatusBadge value={visible ? (matches ? 'Match' : 'Mismatch') : 'Unavailable'} /></p>
       })}
       <p className="report-footnote">Reconciliation uses participation rows visible to your account.</p>
+      {refreshing && <p role="status">Refreshing recorded statistics…</p>}
+      {persisted.stale && <div>
+        <p role="alert" className="error">Statistics were saved, but reconciliation could not refresh. The totals shown may be stale.</p>
+        <button type="button" className="secondary" disabled={refreshing} onClick={refreshParticipation}>Retry reconciliation</button>
+      </div>}
     </div>
     <p className="report-footnote">Save only players who actually participated. Each player is saved separately; a failed save leaves that player’s inputs in place.</p>
     {['Skater', 'Goalie'].map(position => {
@@ -123,7 +139,7 @@ function StatisticsEditor({ account, game, teamId }) {
         .sort((a, b) => (playerName(a.player) ?? '').localeCompare(playerName(b.player) ?? ''))
       return <section key={position} className="section"><h4>{position === 'Goalie' ? 'Goalies' : 'Skaters'}</h4>
         {rows.length ? rows.map(person => <PlayerStatisticsRow key={person.id} person={person} game={game} account={account}
-          teamId={teamId} onSaved={row => setSavedRows(old => new Map(old).set(teamId + ':' + row.player_id, row))} />)
+          teamId={teamId} onSaved={refreshParticipation} refreshing={refreshing} />)
           : <p>No eligible {position.toLowerCase()}s are visible.</p>}
       </section>
     })}

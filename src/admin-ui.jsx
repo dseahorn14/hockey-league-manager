@@ -42,8 +42,9 @@ export function AdminAction({ label, title, description, action, success, disabl
 export function AdminSeasonPanel({ account, children, initialSeasonId }) {
   const [selected, setSelected] = useState(String(initialSeasonId ?? ''))
   const { revision } = usePlayerActions()
-  const result = useReport(loadAdminSeasons, true, revision)
-  const seasons = result.data ?? account.season.seasons
+  const load = useCallback(() => loadAdminSeasons(), [account.season])
+  const result = useReport(load, true, revision)
+  const seasons = result.data ?? result.previousData ?? account.season.seasons
   const id = selected || String(account.season.browsing?.season_id ?? '')
   const season = seasons.find(row => String(row.season_id) === id) ?? seasons[0]
   return <>

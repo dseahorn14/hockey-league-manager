@@ -25,7 +25,7 @@ function SchedulingForm({ account, season, data }) {
   const windowReport = useReport(load, validWindow, revision)
   const teams = data.teams.filter(row => row.active)
   const allGames = [...new Map([...data.games, ...(windowReport.data ?? [])].map(game => [game.game_id, game])).values()]
-  const pairs = postseasonPairings(data.games, data.standings.filter(row => teams.some(team => team.team_season_id === row.team_season_id)))
+  const pairs = postseasonPairings(data.games, data.standings.filter(row => teams.some(team => team.team_season_id === row.team_season_id)), teams)
   const teamName = id => teams.find(row => String(row.team_season_id) === id)?.team?.team_name ?? 'Team unavailable'
   function validate(values) {
     const error = schedulingError(values, season, teams, allGames)
@@ -85,7 +85,7 @@ function SchedulingForm({ account, season, data }) {
       </ReportState>
     </section>}
     <details className="report-legend"><summary>Final standings and postseason pairings</summary>
-      {!pairs.length ? <p>Pairings require completed regular-season games and official ranks 1 through 10.</p>
+      {!pairs.length ? <p>Pairings become available once exactly 10 active teams have completed 45 regular-season games, with each team playing every other team once, and official standings contain ranks 1 through 10. Canceled games do not count.</p>
         : <ul className="records">{pairs.map(([home, away]) => {
           const scheduled = data.games.some(game => game.game_type === 'Postseason' && game.status !== 'Canceled' &&
             [game.home_team_season_id, game.away_team_season_id].some(id => id === home.team_season_id || id === away.team_season_id))

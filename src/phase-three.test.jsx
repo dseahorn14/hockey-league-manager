@@ -97,6 +97,12 @@ describe('player operations rules', () => {
     const goalieOpening = { ...opening, request_id: 78, position_needed: 'Goalie' }
     expect(filterOpenings([opening, goalieOpening], { position: 'Skater', team: '40', rink: '9' })).toEqual([opening])
     expect(filterOpenings([opening], { date: '2020-01-01' })).toEqual([])
+    const rostered = { ...captain, team: { team_season_id: 44 } }
+    const start = Date.parse(opening.game.start_time)
+    const ownGame = { ...opening.game, home_team_season_id: 44, start_time: new Date(start - 30 * 60000).toISOString() }
+    expect(claimBlock(rostered, opening, [], start - hour, [ownGame])).toMatch(/overlaps.*rostered team/)
+    expect(claimBlock(rostered, opening, [], start - hour, [{ ...ownGame, status: 'Canceled' }])).toBeNull()
+    expect(claimBlock(rostered, opening, [], start - hour, [{ ...ownGame, start_time: new Date(start - hour).toISOString() }])).toBeNull()
     expect(claimBlock(agent, opening, [])).toBeNull()
     expect(claimBlock(captain, opening, [])).toMatch(/own team/)
     expect(claimBlock({ ...captain, team: { team_season_id: 44 } }, opening, [])).toMatch(/priority/)
@@ -413,6 +419,13 @@ describe('Phase 3.2 roster, games, and assignments', () => {
     expect(screen.queryByRole('article', { name: 'Postseason matchup pending' })).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Details & attendance' })).toHaveLength(2)
     expect(supabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it('shows the matchup placeholder when the only postseason game was canceled', async () => {
+    loadMyTeams.mockResolvedValue([team])
+    loadMyTeam.mockResolvedValue({ roster, games: [game, { ...game, game_id: 57, game_type: 'Postseason', status: 'Canceled' }] })
+    withActions(<MyTeam account={captain} />)
+    expect(await screen.findByRole('article', { name: 'Postseason matchup pending' })).toBeTruthy()
   })
 
   it('uses three distinct lines for date, Mountain Time and rink on a collapsed card', async () => {

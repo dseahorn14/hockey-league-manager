@@ -57,7 +57,7 @@ function TeamDetails({ team, season, account }) {
   const historical = season.season_id !== account.season.active?.season_id
   const ordered = [...games].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time) || a.game_id - b.game_id)
   const upcoming = ordered.filter(game => isUpcoming(game, now ?? Date.now()))
-  const hasPostseason = games.some(game => game.game_type === 'Postseason')
+  const hasPostseason = games.some(game => game.game_type === 'Postseason' && game.status !== 'Canceled')
   const completed = ordered.filter(game => game.status === 'Completed')
   const results = historical ? completed : completed.slice(-5)
   function gameCard(game) {

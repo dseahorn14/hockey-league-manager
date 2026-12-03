@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BarChart3, CalendarDays, ChevronLeft, ChevronsRight, CircleUserRound, ClipboardList, House, Menu, Moon, Shield, ShieldCheck, Sun, Trophy, Users, X } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { Login, RequireAccess, SignOut, StateCard, useAccount, useAuth } from './auth'
@@ -12,7 +12,7 @@ import { MyTeam } from './my-team'
 import { CaptainDashboard } from './captain-dashboard'
 import { CommissionerDashboard } from './commissioner-dashboard'
 import { SubstituteHub } from './substitute-hub'
-import { ActionNotice, PlayerActions } from './player-actions'
+import { ActionNotice, PlayerActions, usePlayerActions } from './player-actions'
 import { RegistrationSummary } from './registration'
 import { PageErrorBoundary } from './page-error-boundary'
 
@@ -83,23 +83,64 @@ function RoutePage({ route, account, user }) {
   return <Placeholder route={route} />
 }
 
-function Layout({ account, session, theme }) {
+function Layout({ account, session, theme, refreshError, retryAccount }) {
   const [collapsed, setCollapsed] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  const sidebar = useRef(null)
+  const trigger = useRef(null)
+  const closeButton = useRef(null)
+  const wasOpen = useRef(false)
+
+  useEffect(() => {
+    if (!drawer) {
+      if (wasOpen.current) trigger.current?.focus()
+      wasOpen.current = false
+      return
+    }
+    wasOpen.current = true
+    closeButton.current?.focus()
+
+    function handleKey(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setDrawer(false)
+      }
+      if (event.key !== 'Tab') return
+      const controls = [...sidebar.current.querySelectorAll('button:not([hidden]):not(:disabled), a[href]')]
+      const edge = event.shiftKey ? controls[0] : controls.at(-1)
+      if (document.activeElement === edge || !sidebar.current.contains(document.activeElement)) {
+        event.preventDefault()
+        const target = event.shiftKey ? controls.at(-1) : controls[0]
+        target?.focus()
+      }
+    }
+    const mobile = window.matchMedia?.('(max-width: 800px)')
+    function handleResize(event) {
+      if (!event.matches) setDrawer(false)
+    }
+    document.addEventListener('keydown', handleKey)
+    mobile?.addEventListener?.('change', handleResize)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      mobile?.removeEventListener?.('change', handleResize)
+    }
+  }, [drawer])
+
   return <div className={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer-open' : '')}>
-    {drawer && <button className="backdrop" aria-label="Close navigation" onClick={() => setDrawer(false)} />}
-    <aside className="sidebar" id="league-sidebar">
+    {drawer && <button className="backdrop" tabIndex={-1} aria-label="Close navigation" onClick={() => setDrawer(false)} />}
+    <aside className="sidebar" id="league-sidebar" ref={sidebar}
+      role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label="League navigation menu">
       <div className="sidebar-top"><Brand />
-        <button className="icon-button drawer-close" aria-label="Close navigation" onClick={() => setDrawer(false)}><X size={20} /></button>
+        <button ref={closeButton} className="icon-button drawer-close" aria-label="Close navigation" onClick={() => setDrawer(false)}><X size={20} /></button>
       </div>
       <Navigation roles={account.roles} onNavigate={() => setDrawer(false)} />
-      <button className="collapse-button" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>
+      <button className="collapse-button" hidden={drawer} type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>
         {collapsed ? <ChevronsRight size={19} /> : <><ChevronLeft size={19} /><span>Collapse sidebar</span></>}
       </button>
     </aside>
-    <div className="workspace">
+    <div className="workspace" inert={drawer || undefined}>
       <header className="topbar">
-        <button className="icon-button drawer-toggle" aria-label="Open navigation" aria-controls="league-sidebar" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Menu size={22} /></button>
+        <button ref={trigger} className="icon-button drawer-toggle" aria-label="Open navigation" aria-controls="league-sidebar" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Menu size={22} /></button>
         <div className="season-header">
           <CalendarDays size={19} />
           <div><strong>{seasonName(account.season.active ?? account.season.browsing) ?? 'No season available'}</strong>
@@ -113,6 +154,10 @@ function Layout({ account, session, theme }) {
       </header>
       <main className="main-content">
         <ActionNotice />
+        {refreshError && <div className="card action-notice">
+          <p role="alert">League access could not refresh. Account details may be out of date.</p>
+          <button type="button" className="secondary" onClick={retryAccount}>Retry access check</button>
+        </div>}
         <Routes>
           {routes.map(route => <Route key={route.path} path={route.path} element={
             <RequireAccess session={session} account={account} route={route}>
@@ -136,20 +181,25 @@ function GuestLayout({ theme, children }) {
 export function App() {
   const auth = useAuth()
   const theme = useTheme()
-  const userId = auth.session?.user.id
-  const result = useAccount(userId)
-  if (auth.pending || (userId && result.pending)) return <GuestLayout theme={theme}>
+  if (auth.pending) return <GuestLayout theme={theme}>
     <StateCard title="Checking league access" loading />
   </GuestLayout>
   if (!auth.session) return <GuestLayout theme={theme}><Routes>
     <Route path="/login" element={<Login configMissing={auth.configMissing} />} />
     <Route path="*" element={<Navigate to="/login" replace />} />
   </Routes></GuestLayout>
+  return <PlayerActions key={auth.session.user.id}><AccountLayout session={auth.session} theme={theme} /></PlayerActions>
+}
+
+function AccountLayout({ session, theme }) {
+  const { revision } = usePlayerActions()
+  const result = useAccount(session.user.id, revision)
+  if (result.pending) return <GuestLayout theme={theme}><StateCard title="Checking league access" loading /></GuestLayout>
   if (result.error) return <GuestLayout theme={theme}><StateCard title="League access check failed" error>
     <p>{result.error}</p><div className="actions"><button className="secondary" onClick={result.retry}>Try again</button><SignOut compact /></div>
   </StateCard></GuestLayout>
   if (!result.account?.linked) return <GuestLayout theme={theme}>
-    <RequireAccess session={auth.session} account={result.account} />
+    <RequireAccess session={session} account={result.account} />
   </GuestLayout>
-  return <PlayerActions key={userId}><Layout account={result.account} session={auth.session} theme={theme} /></PlayerActions>
+  return <Layout account={result.account} session={session} theme={theme} refreshError={result.refreshError} retryAccount={result.retry} />
 }

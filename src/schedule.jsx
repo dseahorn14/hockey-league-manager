@@ -1,5 +1,6 @@
 import { useCallback, useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { denverDate } from './league'
 import { GameWhenWhere } from './game-when-where'
 import { loadGameParticipation, loadSchedule } from './report-data'
 import { scheduleGroups, scoreResult } from './reports'
@@ -76,8 +77,8 @@ export function GameCard({ game, expanded, onToggle, account, roster }) {
   </article>
 }
 
-function SeasonSchedule({ account, seasonId, isCurrent }) {
-  const defaults = { status: isCurrent ? 'Upcoming' : 'Completed', dateOrder: 'oldest', team: '', rink: '', type: '', mine: false }
+function SeasonSchedule({ account, seasonId, historical }) {
+  const defaults = { status: historical ? 'Completed' : 'Upcoming', dateOrder: 'oldest', team: '', rink: '', type: '', mine: false }
   const [filters, setFilters] = useState(defaults)
   const [expanded, setExpanded] = useState(null)
   const load = useCallback(() => loadSchedule(seasonId, account), [seasonId, account])
@@ -126,6 +127,6 @@ export function Schedule({ account }) {
     <div className="page-heading report-heading"><div><h1>Schedule</h1><p>Fixtures and results in Mountain Time.</p></div>
       <SeasonSelect season={account.season} choice={choice} /></div>
     {id == null ? <div className="card panel"><p>No seasons are available to browse.</p></div>
-      : <SeasonSchedule key={id} seasonId={id} account={account} isCurrent={id === account.season.active?.season_id} />}
+      : <SeasonSchedule key={id} seasonId={id} account={account} historical={id !== account.season.active?.season_id && choice.value.end_date < denverDate()} />}
   </>
 }

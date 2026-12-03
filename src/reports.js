@@ -57,24 +57,18 @@ export function formatNumber(value, digits = 0) {
   }).format(numeric)
 }
 
-export function reportPercent(value, numerator, denominator) {
-  const stored = reportNumber(value)
-  if (stored == null || !(denominator > 0)) return null
-  if (stored > 1) return stored
-  if (numerator == null) return stored === 0 ? 0 : null
-  // Check both scales against the accompanying totals while retaining the view's precision.
-  const expected = 100 * numerator / denominator
-  return Math.abs(expected - stored) <= Math.abs(expected - 100 * stored) ? stored : 100 * stored
+// Supabase stores save percentage as a ratio and win percentage on a 0–100 scale.
+export function savePercent(row) {
+  const ratio = reportNumber(row.save_percentage)
+  return ratio == null ? null : ratio * 100
 }
-
-export const savePercent = row => reportPercent(row.save_percentage, row.saves, row.shots_against)
 
 export const formatPercent = value => value == null ? '—' : formatNumber(value, 1) + '%'
 
 export function statValue(row, key) {
   if (key === 'name') return statName(row)
   if (key === 'save_percentage') return savePercent(row)
-  if (key === 'win_percentage') return reportPercent(row.win_percentage, row.wins, row.games_played)
+  if (key === 'win_percentage') return reportNumber(row.win_percentage)
   if (key === 'postseason_result') return row[key] || null
   return reportNumber(row[key])
 }

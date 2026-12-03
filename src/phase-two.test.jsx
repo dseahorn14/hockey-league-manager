@@ -7,7 +7,7 @@ import { loadAccount, readPages, supabase } from './data'
 import { Dashboard } from './dashboard'
 import { chooseSeason } from './league'
 import { loadGameParticipation, loadSchedule, loadStandings, loadStatistics } from './report-data'
-import { formatPercent, matchPosition, savePercent, scheduleGroups, sortStats } from './reports'
+import { formatPercent, matchPosition, savePercent, scheduleGroups, sortStats, statValue } from './reports'
 import { GameCard, Schedule } from './schedule'
 import { Standings } from './standings'
 import { Statistics } from './statistics'
@@ -53,6 +53,18 @@ afterEach(() => {
 })
 
 describe('schedule', () => {
+  it('defaults a selected future season to Upcoming and retains it across catalog updates', async () => {
+    const future = { season_id: 9, name: 'Winter', year: 2099, start_date: '2099-01-01', end_date: '2099-12-31' }
+    loadSchedule.mockResolvedValue({ games: [seasonGames[2]], myTeams: [], teams: [] })
+    const currentAccount = { ...account, season: chooseSeason([future, previous, current], '2026-11-30') }
+    const view = render(<Schedule account={currentAccount} />)
+    fireEvent.change(screen.getByLabelText('Season'), { target: { value: '9' } })
+    expect((await screen.findByLabelText('Status')).value).toBe('Upcoming')
+    const refreshedAccount = { ...currentAccount, season: chooseSeason([future, previous, current], '2026-12-03') }
+    view.rerender(<Schedule account={refreshedAccount} />)
+    expect(screen.getByLabelText('Season').value).toBe('9')
+    expect((await screen.findByLabelText('Status')).value).toBe('Upcoming')
+  })
   it('groups games using Denver dates, sorts completed games chronologically by default, and combines filters', () => {
     const completed = scheduleGroups(seasonGames, { status: 'Completed', rink: '2', team: '1', mine: true }, [1])
     expect(completed.map(([date, games]) => [date, games[0].game_id])).toEqual([['2026-11-10', 1], ['2026-11-17', 2]])
@@ -143,17 +155,18 @@ describe('standings and statistics', () => {
 
   it('checks the save percentage scale against saves and shots, including values below one percent', () => {
     const goalie = { saves: 91, shots_against: 100 }
-    expect(formatPercent(savePercent({ ...goalie, save_percentage: 91 }))).toBe('91.0%')
     expect(formatPercent(savePercent({ ...goalie, save_percentage: 0.91 }))).toBe('91.0%')
-    expect(formatPercent(savePercent({ saves: 1, shots_against: 200, save_percentage: 0.5 }))).toBe('0.5%')
+    expect(formatPercent(savePercent({ saves: 1, shots_against: 200, save_percentage: 0.005 }))).toBe('0.5%')
     expect(formatPercent(savePercent({ saves: 0, shots_against: 10, save_percentage: 0 }))).toBe('0.0%')
-    expect(formatPercent(savePercent({ saves: 0, shots_against: 0, save_percentage: 0 }))).toBe('—')
+    expect(formatPercent(savePercent({ saves: 0, shots_against: 0, save_percentage: null }))).toBe('—')
     expect(formatPercent(savePercent({ ...goalie, save_percentage: null }))).toBe('—')
+    expect(formatPercent(statValue({ win_percentage: 0.5 }, 'win_percentage'))).toBe('0.5%')
+    expect(formatPercent(statValue({ win_percentage: 100 }, 'win_percentage'))).toBe('100.0%')
   })
 
   it('switches scope, searches and sorts, and shows empty and null results', async () => {
-    loadStatistics.mockResolvedValueOnce(skaters).mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ player_id: 11, player_name: 'Terry Day', games_played: 1, saves: 0, shots_against: 0 }])
+    loadStatistics.mockResolvedValueOnce({ rows: skaters }).mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ player_id: 11, player_name: 'Terry Day', games_played: 1, saves: 0, shots_against: 0 }] })
     render(<Statistics account={account} />)
     const table = await screen.findByRole('table')
     expect(within(table).getByText('You')).toBeTruthy()
@@ -207,7 +220,7 @@ describe('dashboard and access regression', () => {
     } })
     render(<MemoryRouter><Dashboard account={{ ...account, playerId: null, team: null, roles: ['Commissioner'] }}
       loader={loader} /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: 'Commissioner Dashboard' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Commissioner Home' })).toBeTruthy()
     expect(await screen.findByText('Next league games')).toBeTruthy()
     expect(screen.getByText('South Rink')).toBeTruthy()
     expect(screen.getByText('Pending substitute requests')).toBeTruthy()
@@ -250,11 +263,18 @@ describe('Phase 2.1 display regressions', () => {
       .toEqual(['10', '8', '2', '80.0%'])
   })
 
+  it('shows core statistics with an affiliation warning', async () => {
+    loadStatistics.mockResolvedValue({ rows: skaters, affiliationWarning: 'Affiliations unavailable.' })
+    render(<Statistics account={account} />)
+    expect(await screen.findByText('Affiliations unavailable.')).toBeTruthy()
+    expect(within(await screen.findByRole('table')).getByText('Alex Hart')).toBeTruthy()
+  })
+
   it('shows season affiliations and leaves Team out of career reports', async () => {
-    loadStatistics.mockResolvedValueOnce([
+    loadStatistics.mockResolvedValueOnce({ rows: [
       { ...skaters[0], affiliation: { teams: [{ id: 30, team_name: 'Comets' }], former: true } },
       { ...skaters[1], affiliation: { teams: [], isFreeAgent: true } },
-    ]).mockResolvedValueOnce(skaters)
+    ] }).mockResolvedValueOnce({ rows: skaters })
     render(<Statistics account={account} />)
     const seasonTable = within(await screen.findByRole('table'))
     expect(seasonTable.getByRole('columnheader', { name: 'Team' })).toBeTruthy()
@@ -267,8 +287,8 @@ describe('Phase 2.1 display regressions', () => {
   })
 
   it('explains the displayed team rank and abbreviated statistics', async () => {
-    loadStatistics.mockImplementation(async tab => tab === 'teams'
-      ? [{ team_season_id: 30, team_name: 'Comets', isMyTeam: true }] : [])
+    loadStatistics.mockImplementation(async tab => ({ rows: tab === 'teams'
+      ? [{ team_season_id: 30, team_name: 'Comets', isMyTeam: true }] : [] }))
     render(<Statistics account={account} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Teams' }))
     const table = within(await screen.findByRole('table'))

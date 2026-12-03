@@ -19,7 +19,7 @@ async function withPlayers(rows, id = 'player_id') {
 }
 
 export async function loadActiveRoster(teamId) {
-  const memberships = await readPages(() => supabase.from('team_membership').select('player_id,active', { count: 'exact' })
+  const memberships = await readPages(() => supabase.from('team_membership').select('player_id,active,joined_date', { count: 'exact' })
     .eq('team_season_id', teamId).eq('active', true).order('player_id'))
   return withPlayers(memberships)
 }
@@ -170,6 +170,7 @@ export async function loadSubstituteHub(seasonId, account) {
     teamRequests: teamRequests.map(row => ({ ...row,
       absentPlayer: names.data?.get(row.absent_player_id), substitutePlayer: names.data?.get(row.substitute_player_id),
     })),
+    rosterGames: account.team ? games.filter(game => gameIncludesTeam(game, account.team.team_season_id)) : [],
     teamNamesError: names.error,
   }
 }

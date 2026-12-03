@@ -1,6 +1,8 @@
 # Hockey League Manager
 
-A responsive web application for a recreational hockey league. League members can view their dashboards, profiles, schedules, standings, and statistics using the existing Supabase PostgreSQL database.
+Hockey League Manager supports recreational hockey league scheduling, attendance, substitute coverage, and score and statistics reporting. The deployed application uses simulated league data for academic evaluation. Evaluator login credentials are provided separately.
+
+**Live website** [Hockey League Manager](https://dseahorn14.github.io/hockey-league-manager/)
 
 ## Stack
 
@@ -31,6 +33,15 @@ Sign in with an existing Supabase account using email and password. The commissi
 
 The app reads the signed-in user's `user_account` mapping. Commissioner privileges derive from that mapping. Active team and captain assignments and approved free agent registrations come from the current season. A captain is also a rostered player, and a commissioner can have player roles. Linked players without either assignment can still view general pages and their profile.
 
+| Account type | Typical workflow |
+| --- | --- |
+| Rostered player | Open **My Team**, expand an upcoming game, and set your attendance. Use **Substitute Hub** to find eligible openings. |
+| Captain | Open **Captain Dashboard** to review your team's attendance, approve substitute requests, and record scores and team statistics for authorized games. |
+| Approved free agent | Filter **Substitute Hub** by position or game day, confirm an eligible claim, and review **My confirmed assignments**. |
+| Linked player without a current team or approval | Browse league reports and submit a free-agent application for the active season when eligible. |
+| Commissioner | Open **Commissioner Dashboard** to review applications, manage teams and schedules, enter scores and statistics, and inspect league reports. |
+| Signed-in account without a league mapping | Contact the commissioner for access. League screens require a linked account. |
+
 ## Features
 
 - Persistent authentication, protected routes, and role-aware navigation.
@@ -42,13 +53,13 @@ The app reads the signed-in user's `user_account` mapping. Commissioner privileg
 - Season schedule with team, rink, game-type, and status filters, final scores, and authorized player box scores.
 - Official regular-season standings with season summaries and team highlights.
 - Searchable, sortable, paginated skater and goalie statistics by season or career, and season team statistics that include postseason games.
-- Denver time for game display and season selection. When no season is active, the latest season remains available for browsing.
+- Denver time for game display and season selection. Between seasons, browsing defaults to the most recently completed season when one exists. If the catalog contains only future seasons, browsing starts with the earliest one. Neither case grants current-season permissions.
 
 ## Phase 2.1
 
 Historical Schedule, Standings, and team highlighting match team-season IDs from separate team and roster reads. This avoids the Supabase relationship ambiguity caused by both the ordinary membership foreign key and the composite captain membership foreign key connecting the same tables.
 
-Schedule opens to upcoming games for the current season and completed games for past seasons. Filtered counts show how many of the visible season games are displayed. Completed games show separate skater and goalie box scores, with goalie offense included once in team totals. Standings display signed goal differentials. Individual-season player reports show visible active teams, former rosters when applicable, or approved free agent status. Career reports span multiple seasons. Team statistics explain their abbreviations and rank by the selected sort order. Duplicate substitute previews display individual request numbers.
+Schedule opens to upcoming games for current and future seasons and completed games for past seasons. Filtered counts show how many of the visible season games are displayed. Completed games show separate skater and goalie box scores, with goalie offense included once in team totals. Standings display signed goal differentials. Individual-season player reports show visible active teams, former rosters when applicable, or approved free agent status. Career reports span multiple seasons. Team statistics explain their abbreviations and rank by the selected sort order. Duplicate substitute previews display individual request numbers.
 
 ## Phase 3 player operations
 
@@ -115,7 +126,7 @@ Reviewing a free-agent application uses `review_free_agent_registration(p_season
 ### Manual checks for Phase 4.2
 
 1. Open `#/commissioner` with a commissioner account and verify current-season counts, both review shortcuts, and the season selector. Verify that a captain, rostered player, and free agent cannot access the route.
-2. In Fall 2026, verify Adam Morgan's existing application is visible as Pending. Use designated test applications for approval and rejection. Check confirmation, success and error messages, and movement into the correct collapsed status section.
+2. Use designated test applications to verify the pending queue, approval, and rejection. Check confirmation, success and error messages, and movement into the correct collapsed status section.
 3. Check league-wide substitute requests from both sides of a fixture. With an authorized test request, confirm approval and verify it moves from Pending to Open. Review replacement names and collapsed history where visible.
 4. In Substitute Hub, choose filters that leave openings on several dates. Confirm group counts match the visible cards and dates with no matches disappear. Check both themes at desktop and phone widths.
 
@@ -123,7 +134,7 @@ Reviewing a free-agent application uses `review_free_agent_registration(p_season
 
 Commissioners can search, filter, sort, and page through the player directory, reveal authorized email addresses, and create or edit player records. Player records do not create Supabase login accounts. Commissioners can inspect active and inactive rosters, add eligible members, change roster membership status, assign captains, create teams and seasons, edit shared team identities, and register teams with eligible captains.
 
-Scheduling accepts Mountain Time, displays existing rink and team bookings, and previews the timestamp before confirmation. New postseason games use official final pairings once every regular-season game is complete and ranks 1–10 are available. The app checks for duplicate postseason participation before submission. Concurrent duplicate prevention on the server has not been verified.
+Scheduling accepts Mountain Time, displays existing rink and team bookings, and previews the timestamp before confirmation. Postseason suggestions require exactly 10 active teams, 45 completed noncanceled regular-season games, one game per distinct opponent pair, and unique official ranks 1–10. My Team restores the awaiting-matchup card when a postseason game is canceled and no replacement exists. The frontend checks duplicate postseason assignments before submission.
 
 Commissioners can enter scores and statistics for either participating team. Current captains can enter and correct scores for their team's authorized games, and can record player statistics for their own team. Participation is saved one player at a time. Failed saves keep the entered values. The reconciliation compares visible player-goal totals, including goalie goals, with each official score.
 
@@ -151,9 +162,25 @@ Use authorized test fixtures. All automated mutation tests are mocked.
 5. **Reports.** Compare report totals with the underlying RPC output for a test season, review discrepancy navigation, and check season and time-category filters. Run expired-request processing only when changing eligible requests is approved.
 6. **Dates and access.** Check evening registration and approval dates against Supabase. Date-only values retain their stored calendar day. If the stored day is already ahead of Mountain Time, confirm the database session's time zone and how its date was written. Verify administrative routes are inaccessible to noncommissioners, and check narrow and desktop layouts in both themes.
 
+## Phase 5.2 verification and known limitations
+
+1. After an authorized season, roster, captain, or registration change, verify the account and season selectors reflect the new state. Return focus to another signed-in tab and check that changes appear there as well. Select a historical or future season before refreshing and confirm the selection is retained. Check that future schedules default to **Upcoming** and an offseason has browsing access with no current-season actions.
+2. Compare a complete 45-game regular season against an incomplete season, a duplicate matchup, and a canceled fixture. Only the completed round robin with unique official ranks should produce suggestions. Verify that a canceled postseason game restores the current team's placeholder and that a replacement removes it.
+3. Use a designated game to save its first score and then its first appearance. Check reconciliation against the saved goals. Leave a second player's edits unsaved and confirm those values survive a save and refresh. Check that a roster join after the game's Denver date is excluded, that an eligible confirmed substitute can be selected, and that an existing former member's appearance remains editable.
+4. In **Substitute Hub**, check a visible opening that overlaps a game for your rostered team, an opening involving your team directly, and free-agent priority. The claim RPC makes the final eligibility decision.
+5. In both themes, check desktop and phone layouts. On a narrow screen, open navigation with the keyboard, cycle Tab and Shift+Tab, then press Escape and verify focus returns to the trigger. Check empty administrative reports and core statistics when optional affiliation data is unavailable.
+
+The existing statistics RPC and trigger allow corrections to saved participation after roster changes. For a first roster appearance, the RPC requires a currently active membership with a `joined_date` on or before the game's Mountain Time date. Substitute eligibility relies on the filled request, matching position, and the absent member's joining date. The backend also checks overlapping participation and position limits. Memberships lack an effective end date or complete status history, so the app cannot reconstruct who was rostered on a past game date or add a new appearance for a former member under the current contract. To support this, add effective-dated membership history and update an authorized eligibility and recording contract in a future database change.
+
+Statistics reconciliation reflects the participation rows visible to your role. A failed reload after a successful save marks the totals stale and offers a refresh retry. Save percentages come from ratios in the Supabase statistics views. Team win percentages are already expressed on a 0–100 scale.
+
+The deployed scheduling RPC and database constraints still need verification for concurrent postseason booking. If the database lacks an atomic duplicate check, serialize postseason bookings by participating team and season in the scheduling transaction and rerun eligibility checks there.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.
+
+The backend requires Supabase Auth, account mappings, PostgreSQL tables for seasons, teams, rosters, games, participation, attendance, registrations, and substitute requests, and the published views and RPCs used by the frontend. Views and reporting RPCs expose schedule, standings, and aggregate statistics through the existing access model. The final reproducible database SQL script will be supplied separately as part of the academic submission.
 
 ## Tests and build
 

@@ -139,7 +139,7 @@ export function Dashboard({ account, loader = loadDashboard }) {
   return <>
     <div className="page-heading">
       <p className="eyebrow">League dashboard</p>
-      <h1>{commissioner ? 'Commissioner Dashboard' : playerName(account.player) ? 'Welcome, ' + playerName(account.player) : 'Home'}</h1>
+      <h1>{commissioner ? 'Commissioner Home' : playerName(account.player) ? 'Welcome, ' + playerName(account.player) : 'Home'}</h1>
       <p>{account.team?.team?.team_name && account.team.team.team_name + ' · '}
         {account.season.active ? seasonName(account.season.active) : 'No active season'}
       </p>

@@ -2,7 +2,8 @@ import { read, readPages, supabase } from './data'
 import { playerRpc, loadActiveRoster } from './player-data'
 import { loadGameParticipation, scheduleQuery } from './report-data'
 import { canManageGame, isCommissioner } from './admin-rules'
-import { gameIncludesTeam, scheduleFields } from './reports'
+import { scheduleFields } from './reports'
+import { denverDate } from './league'
 
 const publicPlayer = 'player_id,first_name,last_name,position'
 const allPages = (table, fields) => supabase.from(table).select(fields, { count: 'exact' })
@@ -67,30 +68,45 @@ export async function loadStatEntry(account, game, teamId) {
     readPages(() => allPages('substitute_request', 'request_id,absent_player_id,substitute_player_id,position_needed')
       .eq('game_id', game.game_id).eq('status', 'Filled').order('request_id')),
   ])
-  // Identify confirmed substitutes by the absent player's team membership, including former members.
-  const absentIds = [...new Set(requests.map(row => row.absent_player_id).filter(id => id != null))]
-  const membership = absentIds.length ? await readPages(() => allPages('team_membership', 'team_season_id,player_id,active')
-    .in('team_season_id', [game.home_team_season_id, game.away_team_season_id]).in('player_id', absentIds)
-    .order('team_season_id').order('player_id')) : []
-  const confirmed = requests.filter(request => {
-    const candidates = membership.filter(row => row.player_id === request.absent_player_id && gameIncludesTeam(game, row.team_season_id))
-    const active = candidates.filter(row => row.active)
-    const relevant = active.length ? active : candidates
-    return relevant.length === 1 && relevant[0].team_season_id === teamId && request.substitute_player_id != null
-  })
-  const ids = [...new Set(confirmed.map(row => row.substitute_player_id))]
-  const substitutes = ids.length ? await readPages(() => allPages('player', publicPlayer).in('player_id', ids).order('player_id')) : []
-  const people = new Map(roster.map(row => [row.player_id, { id: row.player_id, player: row.player, position: row.player?.position }]))
-  for (const row of confirmed) people.set(row.substitute_player_id, {
-    id: row.substitute_player_id, player: substitutes.find(player => player.player_id === row.substitute_player_id),
-    position: row.position_needed, substitute: true,
-  })
+  const absentIds = [...new Set(requests.map(row => row.absent_player_id))]
+  const substituteIds = [...new Set(requests.map(row => row.substitute_player_id).filter(id => id != null))]
+  const [membership, substitutes] = await Promise.all([
+    absentIds.length ? readPages(() => allPages('team_membership', 'player_id,joined_date')
+      .eq('team_season_id', teamId).in('player_id', absentIds).order('player_id')) : [],
+    substituteIds.length ? readPages(() => allPages('player', publicPlayer)
+      .in('player_id', substituteIds).order('player_id')) : [],
+  ])
+  return { people: statisticsCandidates(game, teamId, roster, recorded, requests, membership, substitutes), recorded }
+}
+
+export const loadPersistedParticipation = loadGameParticipation
+
+export function statisticsCandidates(game, teamId, roster, recorded, filledRequests, absentMemberships, substitutes) {
+  const gameDay = denverDate(new Date(game.start_time))
+  const joinedByGame = row => row.joined_date && row.joined_date <= gameDay
+  const replaced = new Set(filledRequests.map(row => row.absent_player_id))
+  const opposite = new Set(recorded.filter(row => row.team_season_id !== teamId).map(row => row.player_id))
+  const people = new Map()
+  for (const row of roster) {
+    if (row.active && joinedByGame(row) && !replaced.has(row.player_id) && !opposite.has(row.player_id)) {
+      people.set(row.player_id, { id: row.player_id, player: row.player, position: row.player?.position })
+    }
+  }
+  const absent = new Set(absentMemberships.filter(joinedByGame).map(row => row.player_id))
+  const players = new Map(substitutes.map(player => [player.player_id, player]))
+  for (const row of filledRequests) {
+    const id = row.substitute_player_id
+    const player = players.get(id)
+    if (absent.has(row.absent_player_id) && player && player.position === row.position_needed && !opposite.has(id)) {
+      people.set(id, { id, player, position: player.position, substitute: true })
+    }
+  }
   for (const row of recorded.filter(row => row.team_season_id === teamId)) people.set(row.player_id, {
     id: row.player_id, player: row.player ?? people.get(row.player_id)?.player,
     position: row.position_played ?? row.player?.position ?? people.get(row.player_id)?.position,
     substitute: row.is_sub, saved: row,
   })
-  return { people: [...people.values()], recorded }
+  return [...people.values()]
 }
 
 export function loadGamesInWindow(start, end) {

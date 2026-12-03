@@ -92,10 +92,11 @@ export async function loadStatistics(tab, mode, seasonId, account) {
     const [rows, myTeams] = await Promise.all([
       readPages(() => supabase.from('team_season_statistics').select(teamFields, { count: 'exact' })
         .eq('season_id', seasonId).order('team_season_id')),
-      account ? getTeamMemberships(seasonId, account) : [],
+      account ? getTeamMemberships(seasonId, account).catch(() => null) : [],
     ])
+    if (!myTeams) return { rows, affiliationWarning: 'Your team affiliation could not be loaded. Statistics are still shown.' }
     const teamIds = new Set(myTeams)
-    return rows.map(row => ({ ...row, isMyTeam: teamIds.has(row.team_season_id) }))
+    return { rows: rows.map(row => ({ ...row, isMyTeam: teamIds.has(row.team_season_id) })) }
   }
   const rows = await readPages(() => {
     const view = mode === 'career' ? 'player_career_statistics' : 'player_season_statistics'
@@ -103,5 +104,10 @@ export async function loadStatistics(tab, mode, seasonId, account) {
       .eq('position', tab === 'goalies' ? 'Goalie' : 'Skater').order('player_id')
     return mode === 'career' ? query : query.eq('season_id', seasonId)
   })
-  return mode === 'career' ? rows : loadAffiliations(rows, seasonId)
+  if (mode === 'career') return { rows }
+  try {
+    return { rows: await loadAffiliations(rows, seasonId) }
+  } catch {
+    return { rows, affiliationWarning: 'Roster and free-agent affiliation information is unavailable. Statistics are still shown.' }
+  }
 }

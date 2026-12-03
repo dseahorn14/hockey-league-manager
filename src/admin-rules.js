@@ -69,11 +69,22 @@ export function schedulingTimeError(time, date, now = Date.now()) {
   return null
 }
 
-export function postseasonPairings(games, standings) {
-  const regular = games.filter(game => game.game_type === 'Regular')
+export function postseasonPairings(games, standings, teams) {
+  const active = new Set(teams.filter(team => team.active).map(team => team.team_season_id))
+  const regular = games.filter(game => game.game_type === 'Regular' && game.status !== 'Canceled')
   const ordered = [...standings].sort((a, b) => a.standing_rank - b.standing_rank)
-  if (!regular.length || regular.some(game => game.status !== 'Completed') || ordered.length !== 10 ||
-      ordered.some((row, i) => Number(row.standing_rank) !== i + 1)) return []
+  if (active.size !== 10 || regular.length !== 45 || ordered.length !== 10 ||
+      new Set(ordered.map(row => row.team_season_id)).size !== 10 ||
+      ordered.some((row, i) => !active.has(row.team_season_id) || Number(row.standing_rank) !== i + 1)) return []
+
+  const matchups = new Set()
+  for (const game of regular) {
+    const { home_team_season_id: home, away_team_season_id: away } = game
+    if (game.status !== 'Completed' || home === away || !active.has(home) || !active.has(away)) return []
+    matchups.add([home, away].sort().join(':'))
+  }
+  // Forty-five distinct pairs among ten teams means each team played all nine opponents.
+  if (matchups.size !== 45) return []
   return ordered.filter((_, i) => i % 2 === 0).map((home, i) => [home, ordered[i * 2 + 1]])
 }
 

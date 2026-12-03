@@ -39,7 +39,7 @@ export function priorityEnds(request) {
   return Number.isFinite(approved) ? approved + 12 * hour : null
 }
 
-export function claimBlock(account, request, assignments, now = Date.now()) {
+export function claimBlock(account, request, assignments, now = Date.now(), rosterGames = []) {
   const { game } = request
   const ownTeam = account.team?.team_season_id
   const approved = account.registration?.approval_status === 'Approved'
@@ -55,6 +55,11 @@ export function claimBlock(account, request, assignments, now = Date.now()) {
   if (assignments.some(assignment => isUpcoming(assignment.game, now) &&
     Math.abs(Date.parse(assignment.game.start_time) - Date.parse(game.start_time)) < hour)) {
     return 'This game overlaps one of your visible assignments.'
+  }
+  if (ownTeam != null && rosterGames.some(rosterGame => rosterGame.status === 'Scheduled' &&
+    gameIncludesTeam(rosterGame, ownTeam) &&
+    Math.abs(Date.parse(rosterGame.start_time) - Date.parse(game.start_time)) < hour)) {
+    return 'This game overlaps a scheduled game for your rostered team.'
   }
   return null
 }

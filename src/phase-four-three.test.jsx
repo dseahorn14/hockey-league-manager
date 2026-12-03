@@ -13,7 +13,7 @@ import { formatRegistrationDate } from './registration'
 import { calendarDateError, nextCalendarDate, parseCalendarDate, parseClockTime } from './date-input'
 import { PageErrorBoundary } from './page-error-boundary'
 import { loadAdminCatalog, loadAdminReportData, loadAdminRosterData, loadAdminSchedule, loadAdminSeasons,
-  loadGamesInWindow, loadPlayerHistory, loadStatEntry } from './admin-data'
+  loadGamesInWindow, loadPlayerHistory, loadPersistedParticipation, loadStatEntry, statisticsCandidates } from './admin-data'
 
 vi.mock('./data', async importOriginal => ({
   ...await importOriginal(),
@@ -23,7 +23,7 @@ vi.mock('./admin-data', async importOriginal => ({
   ...await importOriginal(),
   loadAdminCatalog: vi.fn(), loadAdminReportData: vi.fn(), loadAdminRosterData: vi.fn(),
   loadAdminSchedule: vi.fn(), loadAdminSeasons: vi.fn(), loadGamesInWindow: vi.fn(),
-  loadPlayerHistory: vi.fn(), loadStatEntry: vi.fn(),
+  loadPlayerHistory: vi.fn(), loadPersistedParticipation: vi.fn(), loadStatEntry: vi.fn(),
 }))
 
 const season = { season_id: 4, name: 'Winter', year: 2099, start_date: '2025-01-01', end_date: '2099-02-01' }
@@ -106,9 +106,18 @@ describe('administrator and captain game rules', () => {
     expect(scoreError({ ...game, status: 'Canceled' }, '2', '1')).toMatch(/Only scheduled or completed/)
     expect(scoreError({ ...game, start_time: '2099-01-01T01:00:00Z' }, '2', '1')).toMatch(/slot ends/)
     const standings = Array.from({ length: 10 }, (_, i) => ({ standing_rank: i + 1, team_season_id: i + 20 }))
-    expect(postseasonPairings([game], standings).map(pair => pair.map(row => row.standing_rank)))
+    const teams = standings.map(row => ({ ...row, active: true }))
+    const fixtures = teams.flatMap((home, i) => teams.slice(i + 1).map(away => ({
+      ...game, home_team_season_id: home.team_season_id, away_team_season_id: away.team_season_id,
+    })))
+    expect(postseasonPairings(fixtures, standings, teams).map(pair => pair.map(row => row.standing_rank)))
       .toEqual([[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]])
-    expect(postseasonPairings([game, { ...game, status: 'Scheduled' }], standings)).toEqual([])
+    expect(postseasonPairings(fixtures.slice(1), standings, teams)).toEqual([])
+    expect(postseasonPairings([...fixtures.slice(1), { ...fixtures[0], status: 'Scheduled' }], standings, teams)).toEqual([])
+    expect(postseasonPairings([...fixtures.slice(1), fixtures[1]], standings, teams)).toEqual([])
+    expect(postseasonPairings([...fixtures, { ...fixtures[0], status: 'Canceled' }], standings, teams)).toHaveLength(5)
+    expect(postseasonPairings(fixtures, standings, teams.slice(1))).toEqual([])
+    expect(postseasonPairings(fixtures, [...standings.slice(1), standings[1]], teams)).toEqual([])
     const draft = { date: '2099-01-03', time: '12:00', rink: '3', home: '8', away: '9', type: 'Regular' }
     expect(schedulingError(draft, season, [home, away], [{ ...game, start_time: '2099-01-03T19:20:00Z' }])).toMatch(/overlaps/)
     expect(schedulingError({ ...draft, type: 'Postseason' }, season, [home, away], [{ ...game, game_type: 'Postseason' }])).toMatch(/already/)
@@ -252,6 +261,9 @@ describe('score, statistics, and reports', () => {
       { id: 12, player: rin, position: 'Goalie', substitute: true }], recorded: [
       { team_season_id: 9, player_id: 77, goals: 1 },
     ] })
+    const initialRows = [{ team_season_id: 8, player_id: 10, goals: 1 }, { team_season_id: 9, player_id: 77, goals: 1 }]
+    loadPersistedParticipation.mockResolvedValueOnce(initialRows)
+      .mockResolvedValueOnce([...initialRows, { team_season_id: 8, player_id: 12, goals: 1 }])
     supabase.rpc.mockResolvedValueOnce({}).mockResolvedValueOnce({ error: { message: 'Player conflict' }, status: 400 })
       .mockResolvedValueOnce({})
     mount(<GameEditor account={captain} game={game} />)
@@ -273,6 +285,69 @@ describe('score, statistics, and reports', () => {
     await expectRpc('record_player_statistics', { p_game_id: 6, p_team_season_id: 8, p_player_id: 12,
       p_goals: 1, p_assists: 0, p_penalty_minutes: 0, p_saves: 14, p_shots_against: 15 })
     await waitFor(() => expect(screen.getByText('Comets', { selector: 'strong' }).parentElement.textContent).toContain('Recorded 2 · Match'))
+  })
+
+  it('uses Denver joining dates and preserves existing appearances and matched substitutes', () => {
+    const evening = { ...game, start_time: '2025-12-07T02:00:00Z' }
+    const candidates = [
+      { player_id: 1, active: true, joined_date: '2025-12-06' },
+      { player_id: 2, active: true, joined_date: '2025-12-07' },
+      { player_id: 3, active: false, joined_date: '2025-12-01' },
+      { player_id: 4, active: false, joined_date: '2025-12-01' },
+      { player_id: 5, active: true, joined_date: '2025-12-01' },
+      { player_id: 6, active: true, joined_date: '2025-12-01' },
+    ]
+    const recorded = [{ player_id: 4, team_season_id: 8, position_played: 'Goalie', is_sub: false },
+      { player_id: 6, team_season_id: 9 }]
+    const requests = [{ absent_player_id: 5, substitute_player_id: 12, position_needed: 'Goalie' },
+      { absent_player_id: 3, substitute_player_id: 11, position_needed: 'Goalie' },
+      { absent_player_id: 2, substitute_player_id: 13, position_needed: 'Skater' }]
+    const people = statisticsCandidates(evening, 8, candidates, recorded, requests,
+      candidates.filter(row => row.player_id !== 1).map(row => ({ ...row, active: false })), [rin, cam, kai])
+    expect(people.map(person => person.id)).toEqual([1, 12, 4])
+    expect(people[1]).toMatchObject({ substitute: true, position: 'Goalie' })
+    expect(people[2]).toMatchObject({ saved: recorded[0], position: 'Goalie' })
+  })
+
+  it('records the first score and appearance, preserves other drafts, and reconciles after a failed refresh', async () => {
+    loadStatEntry.mockResolvedValue({ people: [{ id: 10, player: dana, position: 'Skater' },
+      { id: 11, player: cam, position: 'Skater' }], recorded: [] })
+    loadPersistedParticipation.mockRejectedValueOnce(new Error('Read unavailable'))
+      .mockResolvedValueOnce([{ team_season_id: 8, player_id: 10, goals: 2 }])
+    loadAdminSchedule.mockResolvedValueOnce({ teams: [home, away], rinks: [], standings: [],
+      games: [{ ...game, status: 'Scheduled', home_score: null, away_score: null }] })
+      .mockResolvedValue({ teams: [home, away], rinks: [], standings: [], games: [game] })
+    mount(<SchedulingAdmin account={admin} initialGame={game} />)
+    await screen.findByRole('heading', { name: 'Record final score' })
+    change('Home score', '2')
+    change('Away score', '1')
+    click('Review final score')
+    click('Save score')
+    await expectRpc('record_game_score', { p_game_id: 6, p_home_score: 2, p_away_score: 1 })
+    const skater = (await screen.findByText('Dana Fixture', { selector: 'summary' })).closest('details')
+    const other = screen.getByText('Cam Fixture', { selector: 'summary' }).closest('details')
+    skater.open = true
+    other.open = true
+    change('Goals', '7', within(other))
+    change('Goals', '2', within(skater))
+    click('Record appearance and statistics', within(skater))
+    expect(await screen.findByText(/the totals shown may be stale/i)).toBeTruthy()
+    expect(screen.getByText('Statistics saved for Dana Fixture.')).toBeTruthy()
+    expect(within(other).getByLabelText('Goals').value).toBe('7')
+    click('Retry reconciliation')
+    await waitFor(() => expect(screen.getByText('Comets', { selector: 'strong' }).parentElement.textContent)
+      .toContain('Recorded 2 · Match'))
+    expect(within(other).getByLabelText('Goals').value).toBe('7')
+    expect(loadPersistedParticipation.mock.calls).toEqual([[6], [6]])
+    expect(supabase.rpc.mock.calls.map(([rpc]) => rpc)).toEqual(['record_game_score', 'record_player_statistics'])
+  })
+
+  it('shows empty administrative reports without scheduling or expiration writes', async () => {
+    loadAdminReportData.mockResolvedValue({ validation: [], demand: [], games: [] })
+    mount(<AdminReports account={admin} />)
+    expect(await screen.findByText('No completed games match this filter.')).toBeTruthy()
+    expect(screen.getByText('No completed games match these filters.')).toBeTruthy()
+    expect(supabase.rpc).not.toHaveBeenCalled()
   })
 
   it('uses weighted fulfillment, filters official reports, and confirms manual expiration', async () => {

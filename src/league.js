@@ -19,7 +19,9 @@ export function gameTime(value, { full = false } = {}) {
 export function chooseSeason(seasons, today = denverDate()) {
   const ordered = [...seasons].sort((a, b) => b.start_date.localeCompare(a.start_date))
   const active = ordered.find(season => season.start_date <= today && season.end_date >= today) ?? null
-  return { active, browsing: active ?? ordered[0] ?? null, seasons: ordered }
+  const completed = ordered.filter(season => season.end_date < today)
+    .sort((a, b) => b.end_date.localeCompare(a.end_date))
+  return { active, browsing: active ?? completed[0] ?? ordered.at(-1) ?? null, seasons: ordered }
 }
 
 export function interpretAccount(mapping, team, registration) {
