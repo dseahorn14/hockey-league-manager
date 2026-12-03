@@ -1,14 +1,15 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import { AttendanceSummary } from './attendance'
 import { StateCard } from './auth'
 import { playerName, seasonName } from './dashboard'
 import { GameWhenWhere } from './game-when-where'
 import { gameTime } from './league'
-import { ConfirmAction, StatusBadge, usePlayerActions } from './player-actions'
-import { authorizeSubstituteRequest, loadCaptainDashboard } from './player-data'
+import { StatusBadge, usePlayerActions } from './player-actions'
+import { loadCaptainDashboard } from './player-data'
 import { attendanceGroups, hour, isCurrentCaptain, isUpcoming, priorityEnds } from './player-rules'
 import { ReportState, TeamLabel, useReport } from './report-ui'
 import { gameIncludesTeam } from './reports'
+import { SubstituteApproval } from './substitute-approval'
 
 const opponentSide = (game, teamId) => game.home_team_season_id === teamId ? 'away' : 'home'
 
@@ -48,34 +49,6 @@ function AttendanceGame({ game, data, account, next }) {
   </details>
 }
 
-function Approval({ request, game, account }) {
-  const { pending, run } = usePlayerActions()
-  const [confirm, setConfirm] = useState(false)
-  const trigger = useRef(null)
-  function close() {
-    setConfirm(false)
-    trigger.current?.focus()
-  }
-  async function approve() {
-    const saved = await run(async () => {
-      if (!isCurrentCaptain(account) || !isUpcoming(game) || request.status !== 'Pending' ||
-        !gameIncludesTeam(game, account.team.team_season_id) || game.season_id !== account.season.active.season_id) {
-        throw new Error('Only pending requests for upcoming games can be approved by a current captain.')
-      }
-      await authorizeSubstituteRequest(request.request_id)
-    }, 'Substitute request approved. The 12-hour free-agent priority period has started.')
-    if (saved) close()
-  }
-  return <>
-    <div className="actions"><button className="primary" type="button" ref={trigger} disabled={pending || confirm}
-      onClick={() => setConfirm(true)}>Approve request</button></div>
-    {confirm && <ConfirmAction title="Approve substitute request?" label="Confirm approval" onConfirm={approve}
-      onClose={close} pending={pending}>
-      <p>Approval opens the request and begins the 12-hour free-agent priority period.</p>
-    </ConfirmAction>}
-  </>
-}
-
 function RequestCard({ request, game, account, historical, now }) {
   const priority = priorityEnds(request)
   return <article className="card panel captain-request">
@@ -91,7 +64,8 @@ function RequestCard({ request, game, account, historical, now }) {
     {!historical && request.status === 'Open' && <p>{priority == null ? 'Free-agent priority timing is unavailable.'
       : priority > now ? 'Free-agent priority until ' + gameTime(priority) + '.'
         : 'Open to all eligible players.'}</p>}
-    {!historical && request.status === 'Pending' && <Approval request={request} game={game} account={account} />}
+    {!historical && request.status === 'Pending' && <SubstituteApproval request={request} game={game} authorized={() => isCurrentCaptain(account) &&
+      gameIncludesTeam(game, account.team.team_season_id) && game.season_id === account.season.active.season_id} />}
   </article>
 }
 

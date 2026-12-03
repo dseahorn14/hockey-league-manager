@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { denverDate, gameTime } from './league'
 import { playerName } from './dashboard'
 import { cancelSubstitute, claimSubstitute, loadSubstituteHub } from './player-data'
-import { claimBlock, filterOpenings, hour, isUpcoming, priorityEnds } from './player-rules'
+import { claimBlock, filterOpenings, hour, isUpcoming, priorityEnds, requestsByGameDate } from './player-rules'
 import { ConfirmAction, StatusBadge, usePlayerActions } from './player-actions'
 import { ReportState, TeamLabel, useReport } from './report-ui'
 import { Registration, useRegistration } from './registration'
-import { GameWhenWhere } from './game-when-where'
+import { formatGameDate, GameWhenWhere } from './game-when-where'
 
 const positions = ['Skater', 'Goalie']
 const sections = [
@@ -197,8 +197,11 @@ function HubLists({ data, account, refresh, refreshing }) {
     {section === 'team' && data.teamNamesError && <p className="error" role="status">
       Some player names are unavailable. {data.teamNamesError}
     </p>}
-    {section === 'openings' ? (visible.length ? <div className="substitute-list">{visible.map(request => renderCard(request))}</div>
-      : <div className="card panel"><p>No upcoming openings match these filters.</p></div>)
+    {section === 'openings' ? (visible.length ? [...requestsByGameDate(visible)].map(([day, requests]) =>
+      <section key={day} className="section">
+        <h2>{formatGameDate(requests[0].game.start_time)} — {requests.length} {requests.length === 1 ? 'opening' : 'openings'}</h2>
+        <div className="substitute-list">{requests.map(request => renderCard(request))}</div>
+      </section>) : <div className="card panel"><p>No upcoming openings match these filters.</p></div>)
       : <RequestGroups requests={visible} section={section} stamp={stamp} renderCard={renderCard} />}
   </section>
 }

@@ -321,3 +321,17 @@ input { width: 100%; }
 .captain-monitor .captain-request-group, .captain-monitor > p { margin-top: .7rem; }
 .captain-results { margin-top: .4rem; }
 .captain-summary article, .captain-request, .captain-game-header > * { min-width: 0; overflow-wrap: anywhere; }
+
+.commissioner-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: .65rem; }
+.commissioner-summary article { gap: .35rem; padding: .75rem 1rem; align-content: start; }
+.commissioner-summary h2 { font-size: .9rem; color: var(--muted); }
+.commissioner-summary strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.commissioner-attention .actions button { gap: .55rem; flex-wrap: wrap; }
+.commissioner-attention .actions strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.commissioner-season { justify-self: start; }
+.hub-tabs small { margin-inline-start: .35rem; color: var(--muted); font-weight: 500; }
+.commissioner-record { min-width: 0; padding: .8rem; gap: .55rem; overflow-wrap: anywhere; }
+.commissioner-record h4 { font-size: 1.1rem; margin: 0; }
+.commissioner-record .game-when-where { color: var(--muted); font-size: .9rem; }
+.commissioner-history > :not(summary) { margin-block-start: .65rem; }
+.commissioner-request-day { gap: .45rem; }

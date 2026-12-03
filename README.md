@@ -106,6 +106,19 @@ Game management lists completed games with scores and flags games with missing s
 2. With an authorized test request, open and dismiss the approval confirmation first. If the test request may be changed, confirm approval and verify that it leaves Pending, appears under Open, and shows the priority deadline. Check that Filled and historical requests have no approval action.
 3. Check the game management lists and verify direct access to `#/captain` is denied for ordinary players, free agents, and historical-only captains. Verify existing My Team and Substitute Hub controls continue to work.
 
+## Phase 4.2 Commissioner Dashboard
+
+The Overview shows active teams, distinct active roster members on those teams, free-agent applications, upcoming games, and open substitute requests. Its review shortcuts open the corresponding queues for the overview season. Free agents and Substitute requests can also be browsed by season. Players and rosters, teams and seasons, scheduling, and reports are planned sections.
+
+Reviewing a free-agent application uses `review_free_agent_registration(p_season_id, p_player_id, p_decision)`, with `Approved` and `Rejected` as decision values. Substitute approvals share the captain confirmation flow and call `authorize_substitute_request(p_request_id)`. After successful mutations, the queues refresh from Supabase. Substitute Hub groups filtered openings by Mountain Time date.
+
+### Manual checks for Phase 4.2
+
+1. Open `#/commissioner` with a commissioner account and verify current-season counts, both review shortcuts, and the season selector. Verify that a captain, rostered player, and free agent cannot access the route.
+2. In Fall 2026, verify Adam Morgan's existing application is visible as Pending. Use designated test applications for approval and rejection. Check confirmation, success and error messages, and movement into the correct collapsed status section.
+3. Check league-wide substitute requests from both sides of a fixture. With an authorized test request, confirm approval and verify it moves from Pending to Open. Review replacement names and collapsed history where visible.
+4. In Substitute Hub, choose filters that leave openings on several dates. Confirm group counts match the visible cards and dates with no matches disappear. Check both themes at desktop and phone widths.
+
 ## Security architecture
 
 The current Supabase session scopes database reads through existing grants and row-level security. Route guards control the interface. Player queries use explicit public columns, and the profile reads the user's own authentication email from the session. Phase 3 writes through four existing RPC functions using the signed-in session: `set_player_availability`, `claim_substitute`, `cancel_my_substitute`, and `submit_free_agent_registration`. The RPCs and RLS enforce authorization and eligibility. Attendance summaries are scoped to upcoming games for the player's current team.
@@ -131,7 +144,7 @@ Vitest covers roles, route protection, navigation, unlinked accounts, season sel
 
 Report rows and game details depend on the records visible to the signed-in user's database policies. Historical team filters depend on visible roster memberships. The database validates all claims. When RLS hides roster information needed to identify the requesting side, the Hub shows the visible matchup and marks the requesting side unavailable. When calling the reporting views, the app checks percentage scale against accompanying totals and renders unavailable statistics as dashes.
 
-Score and player statistics entry and commissioner operations are planned for later Phase 4 work.
+Score and player statistics entry, roster administration, season management, scheduling, and reporting are planned for later phases.
 
 ## AI Development Process
 

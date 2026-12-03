@@ -196,3 +196,50 @@ export const cancelSubstitute = requestId => playerRpc('cancel_my_substitute', {
 export const submitRegistration = seasonId => playerRpc('submit_free_agent_registration', { p_season_id: seasonId })
 
 export const authorizeSubstituteRequest = requestId => playerRpc('authorize_substitute_request', { p_request_id: requestId })
+
+
+export async function loadCommissionerDashboard(account, seasonId) {
+  if (!account.roles.includes('Commissioner')) throw new Error('Commissioner access is required.')
+  const [teams, games, applications] = await Promise.all([
+    readPages(() => supabase.from('team_season').select('team_season_id,active', { count: 'exact' })
+      .eq('season_id', seasonId).order('team_season_id')),
+    readPages(() => scheduleQuery(seasonId).order('start_time').order('game_id')),
+    readPages(() => supabase.from('free_agent_registration')
+      .select('season_id,player_id,approval_status,registration_date,approval_date', { count: 'exact' })
+      .eq('season_id', seasonId).order('registration_date').order('player_id')),
+  ])
+  const teamIds = teams.map(team => team.team_season_id)
+  const activeTeams = new Set(teams.filter(team => team.active).map(team => team.team_season_id))
+  const gameMap = new Map(games.map(game => [game.game_id, game]))
+  const gameIds = [...gameMap.keys()]
+  const [memberships, requestRows] = await Promise.all([
+    teamIds.length ? readPages(() => supabase.from('team_membership')
+      .select('team_season_id,player_id,active', { count: 'exact' }).in('team_season_id', teamIds)
+      .order('team_season_id').order('player_id')) : [],
+    gameIds.length ? readPages(() => supabase.from('substitute_request')
+      .select(requestFields + ',created_at', { count: 'exact' }).in('game_id', gameIds).order('request_id')) : [],
+  ])
+  const requests = requestRows.filter(row => gameMap.has(row.game_id))
+  const names = await visiblePlayers([
+    ...applications.map(row => row.player_id),
+    ...requests.flatMap(row => [row.absent_player_id, row.substitute_player_id]),
+  ]).then(data => ({ data }), error => ({ error: error.message }))
+  const teamsByPlayer = indexMemberships(memberships)
+  return {
+    activeTeams: activeTeams.size,
+    rosteredPlayers: new Set(memberships.filter(row => row.active && activeTeams.has(row.team_season_id))
+      .map(row => row.player_id)).size,
+    games,
+    applications: applications.map(row => ({ ...row, player: names.data?.get(row.player_id) })),
+    requests: requests.map(row => {
+      const game = gameMap.get(row.game_id)
+      const teamId = requestingTeamId(row, game, teamsByPlayer, account)
+      return { ...row, game, teamSide: teamId == null ? null : teamId === game.home_team_season_id ? 'home' : 'away',
+        absentPlayer: names.data?.get(row.absent_player_id), substitutePlayer: names.data?.get(row.substitute_player_id) }
+    }),
+    namesError: names.error,
+  }
+}
+
+export const reviewFreeAgentRegistration = (seasonId, playerId, decision) =>
+  playerRpc('review_free_agent_registration', { p_season_id: seasonId, p_player_id: playerId, p_decision: decision })

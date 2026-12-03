@@ -66,3 +66,16 @@ export function filterOpenings(requests, filters) {
     (!filters.team || filters.team === String(request.teamId)) &&
     (!filters.rink || filters.rink === String(request.game.rink_id)))
 }
+
+
+export function requestsByGameDate(requests) {
+  const ordered = [...requests].sort((a, b) => Date.parse(a.game.start_time) - Date.parse(b.game.start_time) ||
+    a.request_id - b.request_id)
+  const days = new Map()
+  for (const request of ordered) {
+    const day = denverDate(new Date(request.game.start_time))
+    if (!days.has(day)) days.set(day, [])
+    days.get(day).push(request)
+  }
+  return days
+}
